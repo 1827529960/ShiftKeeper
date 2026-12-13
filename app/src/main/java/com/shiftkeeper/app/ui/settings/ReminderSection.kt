@@ -44,7 +44,9 @@ fun ReminderSection(
     config: AppConfig,
     onAlarmConfigChange: (AppConfig) -> Unit,
     onDeleteCustomAlarm: (String) -> Unit,
-    onAddCustomAlarm: () -> Unit
+    onAddCustomAlarm: () -> Unit,
+    onToggleForegroundNotification: (Boolean) -> Unit,
+    onOpenBackgroundGuide: () -> Unit
 ) {
     SectionTitle("提醒")
     SettingsCard {
@@ -58,7 +60,25 @@ fun ReminderSection(
             title = "启用",
             subtitle = "上班前自动通知",
             checked = config.alarm.enabled
-        ) { v -> onAlarmConfigChange(config.copy(alarm = config.alarm.copy(enabled = v))) }
+        ) { v ->
+            onAlarmConfigChange(config.copy(alarm = config.alarm.copy(enabled = v)))
+            // 打开提醒的同时提醒用户去设置常驻后台，否则可能不响
+            if (v) onOpenBackgroundGuide()
+        }
+
+        // 通知栏常驻开关：始终可见。
+        // 提醒未启用时不可操作，且显示为关闭状态。
+        SettingSwitch(
+            title = "通知栏常驻提醒",
+            subtitle = if (config.alarm.enabled) {
+                "在通知栏显示「下次提醒」，息屏也能准点响"
+            } else {
+                "启用提醒后才能操作"
+            },
+            checked = config.alarm.enabled && config.showForegroundNotification,
+            enabled = config.alarm.enabled,
+            onChange = onToggleForegroundNotification
+        )
 
         if (config.alarm.enabled) {
             Spacer(Modifier.height(10.dp))

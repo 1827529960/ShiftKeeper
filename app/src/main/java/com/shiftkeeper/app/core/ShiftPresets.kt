@@ -7,8 +7,8 @@ package com.shiftkeeper.app.core
  * 用户点选预设后会立即套用这些时间，之后仍可逐个班次微调。
  *
  * 设计原则：**照顾到所有人，且保留最大自由度**——
- * - 白班、中班、前夜、后夜 四个班次的时间都可自由修改；
- * - 检修与休息是固定时长，不参与倒班计算。
+ * - 白班、中班、前夜、后夜、检修 的时间都可自由修改；
+ * - 只有休息是固定的，不参与倒班计算。
  */
 object ShiftPresets {
 
@@ -115,8 +115,8 @@ object ShiftPresets {
     fun apply(types: List<ShiftType>, preset: Preset): List<ShiftType> =
         types.map { t ->
             val range = preset.schedule[t.id] ?: return@map t
-            // 检修与休息不参与倒班，时间固定
-            if (t.kind == ShiftKind.REST || t.kind == ShiftKind.MAINTENANCE) {
+            // 只有休息的时间固定，检修与各上班班次都可被预设覆盖
+            if (t.kind == ShiftKind.REST) {
                 t
             } else {
                 t.copy(startMinute = range.first, endMinute = range.last)
@@ -131,7 +131,7 @@ object ShiftPresets {
             val range = preset.schedule[t.id]
             when {
                 range == null -> true
-                t.kind == ShiftKind.REST || t.kind == ShiftKind.MAINTENANCE -> true
+                t.kind == ShiftKind.REST -> true
                 else -> t.startMinute == range.first && t.endMinute == range.last
             }
         }

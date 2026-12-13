@@ -19,6 +19,14 @@ data class ShiftType(
     val colorIndex: Int = 0
 ) {
     val isRest: Boolean get() = kind == ShiftKind.REST
+
+    /**
+     * 是否属于「上班班次」。
+     *
+     * 白班、中班、前夜、后夜、检修都算上班，只有休息不算。
+     * 「只提醒上班班次」用的就是这个判定。
+     */
+    val isWorkShift: Boolean get() = kind != ShiftKind.REST
 }
 
 /**
@@ -53,9 +61,16 @@ data class ShiftAssignment(
     val colorIndex: Int = 0
 ) {
     val isRest: Boolean get() = kind == ShiftKind.REST
+
+    /** 是否上班班次（含检修，只有休息不算） */
+    val isWorkShift: Boolean get() = kind != ShiftKind.REST
 }
 
-/** 闹钟配置：提前多少分钟提醒、是否只对非休息班生效 */
+/**
+ * 闹钟配置。
+ *
+ * [onlyWorkShifts] 为 true 时只提醒上班班次（含检修），休息日不打扰。
+ */
 @Serializable
 data class AlarmConfig(
     val enabled: Boolean = true,
@@ -88,7 +103,16 @@ data class AppConfig(
     val alarm: AlarmConfig = AlarmConfig(),
     val customAlarms: List<CustomAlarm> = emptyList(),
     val giteeToken: String = "",
+    /**
+     * 是否自动检查更新。
+     *
+     * 强制常开，不提供关闭入口 —— 用户可在「更新与反馈」里手动检查。
+     */
     val autoCheckUpdate: Boolean = true,
+    /** 是否在通知栏常驻「下次提醒」。默认开启 */
+    val showForegroundNotification: Boolean = true,
+    /** 上次提示更新的日期，用于「每日首次打开才弹窗」 */
+    val lastUpdatePromptDate: String = "",
     val personalizedAds: Boolean = true,
     val privacyAccepted: Boolean = false,
     /** 用户身份：称呼与职位 */

@@ -17,7 +17,9 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Divider
 import androidx.compose.material3.Text
+import androidx.compose.material3.Divider
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -27,6 +29,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.shiftkeeper.app.core.Position
 import com.shiftkeeper.app.core.UserProfile
@@ -48,12 +51,21 @@ fun ProfileDialog(
     positions: List<Position>,
     /** 是否为首次强制填写（首次时不可跳过） */
     required: Boolean,
+    /** 是否显示密码设置（首次填写时需要设密码） */
+    showPassword: Boolean = false,
+    /** 已有本地密码（改密码时回填提示用） */
+    hasPassword: Boolean = false,
     onDismiss: () -> Unit,
-    onSave: (UserProfile) -> Unit
+    onSave: (UserProfile, String?) -> Unit
 ) {
     var nameText by remember { mutableStateOf(initial.displayName) }
     var positionId by remember { mutableStateOf(initial.positionId) }
     var nameError by remember { mutableStateOf(false) }
+
+    // 密码
+    var pwdText by remember { mutableStateOf("") }
+    var pwd2Text by remember { mutableStateOf("") }
+    var pwdError by remember { mutableStateOf("") }
 
     AlertDialog(
         onDismissRequest = { if (!required) onDismiss() },
@@ -122,6 +134,55 @@ fun ProfileDialog(
                         }
                     }
                 }
+
+                // ===== 密码设置 =====
+                if (showPassword) {
+                    Spacer(Modifier.height(16.dp))
+                    Divider()
+                    Spacer(Modifier.height(12.dp))
+
+                    Text(
+                        "设置个人密码",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Medium
+                    )
+                    Text(
+                        "用于防止他人使用你的手机查看排班信息。" +
+                                "密码只在本机保存一份摘要，服务端也只收到摘要，不存明文。",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(Modifier.height(8.dp))
+
+                    OutlinedTextField(
+                        value = pwdText,
+                        onValueChange = { pwdText = it },
+                        label = { Text("密码") },
+                        placeholder = { Text("至少 4 位") },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        isError = pwdError.isNotBlank(),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedTextField(
+                        value = pwd2Text,
+                        onValueChange = { pwd2Text = it },
+                        label = { Text("再输一次") },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        isError = pwdError.isNotBlank(),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    if (pwdError.isNotBlank()) {
+                        Text(
+                            pwdError,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
+                }
             }
         },
         confirmButton = {
@@ -130,13 +191,32 @@ fun ProfileDialog(
                     nameError = true
                     return@Button
                 }
+                // 密码校验
+                var password: String? = null
+                if (showPassword) {
+                    when {
+                        pwdText.length < 4 -> {
+                            pwdError = "密码至少 4 位"
+                            return@Button
+                        }
+                        pwdText != pwd2Text -> {
+                            pwdError = "两次输入不一致"
+                            return@Button
+                        }
+                        else -> {
+                            pwdError = ""
+                            password = pwdText
+                        }
+                    }
+                }
                 val chosen = positions.firstOrNull { it.id == positionId }
                 onSave(
                     initial.copy(
                         displayName = nameText.trim(),
                         positionId = positionId,
                         positionName = chosen?.name ?: initial.positionName
-                    )
+                    ),
+                    password
                 )
             }) { Text("保存") }
         },

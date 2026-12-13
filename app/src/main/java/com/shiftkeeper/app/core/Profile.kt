@@ -79,6 +79,73 @@ data class RemoteShift(
 )
 
 /**
+ * 登录账号。
+ *
+ * 服务端返回，客户端持久化。
+ */
+@Serializable
+data class AuthAccount(
+    /** 服务端签发的会话令牌，拉取数据时放在 X-Auth-Token 头 */
+    val token: String = "",
+    /** 服务端分配的用户 id */
+    val userId: String = "",
+    /** 角色/职位 id */
+    val role: String = "",
+    /** 拥有的权限项列表（见 docs/PERMISSIONS.md） */
+    val permissions: List<String> = emptyList(),
+    /** 是否要求首次登录后立即修改密码 */
+    val mustChangePassword: Boolean = false
+) {
+    /** 是否拥有指定权限 */
+    fun can(permission: String): Boolean = permissions.contains(permission)
+
+    /** 是否拥有任意一个指定权限 */
+    fun canAny(vararg permission: String): Boolean =
+        permissions.any { permissions.contains(it) }
+}
+
+/**
+ * 注册/登录请求体。
+ */
+@Serializable
+data class AuthRequest(
+    val deviceId: String,
+    val displayName: String,
+    val positionId: String,
+    /** SHA-256 摘要，绝不是明文 */
+    val passwordHash: String,
+    val appVersion: String,
+    val timestamp: Long = 0
+)
+
+/**
+ * 注册/登录响应体。
+ */
+@Serializable
+data class AuthResponse(
+    /** 是否成功 */
+    val ok: Boolean = false,
+    /** 失败原因 */
+    val message: String = "",
+    /** 账号信息 */
+    val account: AuthAccount = AuthAccount(),
+    /** 服务端当前的职位列表 */
+    val positions: List<Position> = emptyList()
+)
+
+/**
+ * 修改密码请求体。
+ */
+@Serializable
+data class PasswordChangeRequest(
+    val deviceId: String,
+    /** 旧密码的 SHA-256 摘要 */
+    val oldHash: String,
+    /** 新密码的 SHA-256 摘要 */
+    val newHash: String
+)
+
+/**
  * 服务端下发的完整配置包。
  */
 @Serializable

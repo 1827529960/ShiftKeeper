@@ -88,7 +88,8 @@ object AlarmScheduler {
         var nearestAssignment: ShiftAssignment? = null
 
         assignments.forEachIndexed { index, a ->
-            if (config.alarm.onlyWorkShifts && a.isRest) return@forEachIndexed
+            // 只提醒上班班次：休息不提醒，检修要提醒
+            if (config.alarm.onlyWorkShifts && !a.isWorkShift) return@forEachIndexed
             val start = ScheduleEngine.startDateTimeOf(a)
             if (start.isBefore(now)) return@forEachIndexed
             val triggerAt = start.minusMinutes(config.alarm.leadMinutes.toLong())

@@ -133,7 +133,8 @@ object ReminderStatus {
      */
     fun refreshForeground(context: Context, config: AppConfig, now: LocalDateTime = LocalDateTime.now()) {
         val reminder = nextOf(config, now)
-        if (reminder == null) {
+        // 提醒总开关关闭，或用户关掉了通知栏常驻 → 停掉前台服务
+        if (reminder == null || !config.alarm.enabled || !config.showForegroundNotification) {
             AlarmForegroundService.stop(context)
             return
         }

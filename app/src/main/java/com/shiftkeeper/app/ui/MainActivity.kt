@@ -26,17 +26,23 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.core.content.ContextCompat
 import com.shiftkeeper.app.ShiftKeeperApp
 import com.shiftkeeper.app.core.AdManager
+import com.shiftkeeper.app.core.AuthManager
+import com.shiftkeeper.app.core.BuiltInConfig
+import com.shiftkeeper.app.core.GiteeClient
 import com.shiftkeeper.app.core.AlarmForegroundService
 import com.shiftkeeper.app.core.AlarmScheduler
 import com.shiftkeeper.app.core.ReminderStatus
 import com.shiftkeeper.app.core.SyncCoordinator
+import com.shiftkeeper.app.core.UpdatePromptPolicy
 import com.shiftkeeper.app.core.VersionSpec
+import com.shiftkeeper.app.ui.dialogs.ChangePasswordDialog
 import com.shiftkeeper.app.ui.dialogs.CycleEditorDialog
 import com.shiftkeeper.app.ui.dialogs.ProfileDialog
 import com.shiftkeeper.app.ui.home.HomeScreen
@@ -95,6 +101,9 @@ fun AppRoot(app: ShiftKeeperApp) {
     var editingProfile by remember { mutableStateOf(false) }
     var showCycleEditor by remember { mutableStateOf(false) }
     var editingCycleId by remember { mutableStateOf<String?>(null) }
+    var showChangePassword by remember { mutableStateOf(false) }
+    var pendingRelease by remember { mutableStateOf<GiteeClient.ReleaseInfo?>(null) }
+    var checkingUpdate by remember { mutableStateOf(false) }
 
     val config by app.store.config.collectAsState()
     val context = LocalContext.current
@@ -128,9 +137,28 @@ fun AppRoot(app: ShiftKeeperApp) {
         if (needProfile) showProfile = true
     }
 
-    // 后台同步：定期探测服务端
+    // 恢复登录态（token 与本地密码摘要）
     LaunchedEffect(Unit) {
+        AuthManager.restore(context)
         SyncCoordinator.start(context, app)
+    }
+
+    // 自动检查更新：强制常开。发现新版本时，当天首次打开才弹窗
+    LaunchedEffect(Unit) {
+        val r = GiteeClient.checkUpdate(
+            BuiltInConfig.GITEE_OWNER,
+            BuiltInConfig.GITEE_REPO,
+            "",
+            VersionSpec.VERSION_NAME
+        )
+        if (r.hasUpdate && r.latest != null) {
+            val today = java.time.LocalDate.now().toString()
+            if (UpdatePromptPolicy.shouldPrompt(config.lastUpdatePromptDate)) {
+                pendingRelease = r.latest
+                UpdatePromptPolicy.markPrompted(context)
+                app.store.update { it.copy(lastUpdatePromptDate = today) }
+            }
+        }
     }
 
     // 刷新常驻通知（通知栏显示下一次提醒）
@@ -139,12 +167,16 @@ fun AppRoot(app: ShiftKeeperApp) {
     }
 
     if (showProfile) {
+        val isFirstTime = !config.profileConfirmed
         ProfileDialog(
             initial = config.profile,
             positions = config.enabledPositions,
-            required = !config.profileConfirmed && !editingProfile,
+            required = isFirstTime && !editingProfile,
+            // 首次使用必须设密码；之后改资料时不再强制
+            showPassword = isFirstTime,
+            hasPassword = AuthManager.hasLocalLogin,
             onDismiss = { showProfile = false },
-            onSave = { profile ->
+            onSave = { profile, password ->
                 app.store.update { cfg ->
                     cfg.copy(
                         profile = profile.copy(lastSeenVersion = VersionSpec.VERSION_NAME),
@@ -153,8 +185,39 @@ fun AppRoot(app: ShiftKeeperApp) {
                 }
                 showProfile = false
                 editingProfile = false
-                // 资料有变立刻回传服务端
-                SyncCoordinator.reportNow(context, app)
+                // 有密码则注册/登录服务端（sha256 后上报，不传明文）
+                if (password != null) {
+                    val endpoint = SyncCoordinator.currentEndpoint()
+                    kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+                        val resp = AuthManager.register(
+                            context, endpoint, profile.displayName,
+                            profile.positionId, password
+                        )
+                        app.logger.log("Auth", "注册结果：${resp.message}")
+                        if (resp.positions.isNotEmpty()) {
+                            app.store.update { it.copy(positions = resp.positions) }
+                        }
+                    }
+                } else {
+                    // 资料有变立刻回传服务端
+                    SyncCoordinator.reportNow(context, app)
+                }
+            }
+        )
+        return
+    }
+
+    if (showChangePassword) {
+        ChangePasswordDialog(
+            onDismiss = { showChangePassword = false },
+            onConfirm = { oldPwd, newPwd ->
+                showChangePassword = false
+                kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+                    val msg = AuthManager.changePassword(
+                        context, SyncCoordinator.currentEndpoint(), oldPwd, newPwd
+                    )
+                    app.logger.log("Auth", "改密：$msg")
+                }
             }
         )
         return
@@ -178,6 +241,34 @@ fun AppRoot(app: ShiftKeeperApp) {
         return
     }
 
+    // 每日首次打开发现的更新，在这里弹窗
+    if (pendingRelease != null && !showSettings) {
+        com.shiftkeeper.app.ui.settings.UpdateDialog(
+            release = pendingRelease!!,
+            downloading = false,
+            downloadProgress = 0,
+            onDismiss = { pendingRelease = null },
+            onDownload = {
+                val release = pendingRelease!!
+                pendingRelease = null
+                kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+                    val path = com.shiftkeeper.app.core.ApkInstaller.downloadApk(
+                        context = context,
+                        url = release.apkUrl,
+                        versionName = release.tagName
+                    ) { }
+                    if (path != null) {
+                        if (!com.shiftkeeper.app.core.ApkInstaller.canInstallPackages(context)) {
+                            com.shiftkeeper.app.core.ApkInstaller.openInstallPermissionSettings(context)
+                        } else {
+                            com.shiftkeeper.app.core.ApkInstaller.installFrom(context, path)
+                        }
+                    }
+                }
+            }
+        )
+    }
+
     Surface(
         modifier = Modifier.fillMaxSize(),
         color = MaterialTheme.colorScheme.background
@@ -195,7 +286,17 @@ fun AppRoot(app: ShiftKeeperApp) {
                 onEditCycle = { cycle ->
                     editingCycleId = cycle?.id
                     showCycleEditor = true
-                }
+                },
+                hasPassword = AuthManager.hasLocalLogin,
+                positionName = config.profile.positionName,
+                onChangePassword = { showChangePassword = true },
+                onLogout = {
+                    AuthManager.logout(context)
+                    app.store.update { it.copy(profileConfirmed = false) }
+                    editingProfile = true
+                    showProfile = true
+                },
+                onOpenBackgroundGuide = {}
             )
         } else {
             // 首页带自己的顶栏（标题 + 设置入口）

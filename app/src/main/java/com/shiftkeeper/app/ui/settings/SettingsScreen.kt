@@ -14,6 +14,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -66,7 +67,14 @@ fun SettingsScreen(
     logger: AppLogger,
     onBack: () -> Unit,
     onEditProfile: () -> Unit = {},
-    onEditCycle: (Cycle?) -> Unit = {}
+    onEditCycle: (Cycle?) -> Unit = {},
+    /** 是否已设置密码 */
+    hasPassword: Boolean = false,
+    /** 当前职位名 */
+    positionName: String = "",
+    onChangePassword: () -> Unit = {},
+    onLogout: () -> Unit = {},
+    onOpenBackgroundGuide: () -> Unit = {}
 ) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -76,6 +84,7 @@ fun SettingsScreen(
     var showClearDialog by remember { mutableStateOf(false) }
     var showResetDialog by remember { mutableStateOf(false) }
     var showCustomAlarmDialog by remember { mutableStateOf(false) }
+    var showBackgroundTip by remember { mutableStateOf(false) }
     var pendingRelease by remember { mutableStateOf<GiteeClient.ReleaseInfo?>(null) }
     var checking by remember { mutableStateOf(false) }
     var statusMessage by remember { mutableStateOf("") }
@@ -125,7 +134,11 @@ fun SettingsScreen(
             // ===== 我的信息（置顶）=====
             ProfileSection(
                 config = config,
-                onEdit = onEditProfile
+                hasPassword = hasPassword,
+                positionName = positionName,
+                onEdit = onEditProfile,
+                onChangePassword = onChangePassword,
+                onLogout = onLogout
             )
 
             // ===== 排班周期 =====
@@ -183,13 +196,18 @@ fun SettingsScreen(
                         cfg.copy(customAlarms = cfg.customAlarms.filterNot { it.id == id })
                     }
                 },
-                onAddCustomAlarm = { showCustomAlarmDialog = true }
+                onAddCustomAlarm = { showCustomAlarmDialog = true },
+                onToggleForegroundNotification = { on ->
+                    applyConfig { it.copy(showForegroundNotification = on) }
+                },
+                onOpenBackgroundGuide = { showBackgroundTip = true }
             )
+
+            // ===== 常驻后台 =====
+            BackgroundGuideSection()
 
             // ===== 更新与反馈 =====
             UpdateSection(
-                autoCheckUpdate = config.autoCheckUpdate,
-                onAutoCheckChange = { v -> store.update { it.copy(autoCheckUpdate = v) } },
                 onCheckNow = {
                     checking = true
                     statusMessage = "检查中…"
@@ -294,6 +312,43 @@ fun SettingsScreen(
                         }
                     }
                 }
+            }
+        )
+    }
+
+    if (showBackgroundTip) {
+        val guide = com.shiftkeeper.app.core.BackgroundGuide.currentGuide()
+        AlertDialog(
+            onDismissRequest = { showBackgroundTip = false },
+            title = { Text("建议先开启常驻后台") },
+            text = {
+                Column {
+                    Text(
+                        "系统清理后台进程后，提醒会延迟甚至不响。" +
+                                "请按下面路径把「倒班助手」设为允许后台运行。",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    guide.paths.forEach { path ->
+                        Text(
+                            "· $path",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(vertical = 2.dp)
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                Button(onClick = {
+                    showBackgroundTip = false
+                    if (!com.shiftkeeper.app.core.BackgroundGuide.jumpToBackgroundSettings(context)) {
+                        com.shiftkeeper.app.core.BackgroundGuide.jumpToAppDetails(context)
+                    }
+                }) { Text("去设置") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showBackgroundTip = false }) { Text("知道了") }
             }
         )
     }

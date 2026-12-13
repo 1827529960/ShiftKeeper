@@ -203,7 +203,7 @@ object SyncClient {
     suspend fun fetchConfig(endpoint: Endpoint): Result<RemoteConfig> = withContext(Dispatchers.IO) {
         try {
             val url = "http://${endpoint.host}:${endpoint.port}/config"
-            val text = httpGet(url)
+            val text = httpGet(url, authToken = AuthManager.account.token)
             Result.success(json.decodeFromString(RemoteConfig.serializer(), text))
         } catch (e: Exception) {
             Log.w(TAG, "拉取配置失败", e)
@@ -219,7 +219,7 @@ object SyncClient {
             try {
                 val url = "http://${endpoint.host}:${endpoint.port}/report"
                 val body = json.encodeToString(ClientReport.serializer(), report)
-                val text = httpPost(url, body)
+                val text = httpPost(url, body, authToken = AuthManager.account.token)
                 Result.success(json.decodeFromString(ClientReportResponse.serializer(), text))
             } catch (e: Exception) {
                 Log.w(TAG, "上报失败", e)
@@ -227,12 +227,15 @@ object SyncClient {
             }
         }
 
-    private fun httpGet(url: String): String {
+    private fun httpGet(url: String, authToken: String? = null): String {
         val conn = (URL(url).openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
             connectTimeout = 8000
             readTimeout = 10000
             setRequestProperty("Accept", "application/json")
+            if (!authToken.isNullOrBlank()) {
+                setRequestProperty("X-Auth-Token", authToken)
+            }
         }
         try {
             val code = conn.responseCode
@@ -245,7 +248,7 @@ object SyncClient {
         }
     }
 
-    private fun httpPost(url: String, body: String): String {
+    private fun httpPost(url: String, body: String, authToken: String? = null): String {
         val conn = (URL(url).openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             doOutput = true
@@ -253,6 +256,9 @@ object SyncClient {
             readTimeout = 10000
             setRequestProperty("Content-Type", "application/json; charset=utf-8")
             setRequestProperty("Accept", "application/json")
+            if (!authToken.isNullOrBlank()) {
+                setRequestProperty("X-Auth-Token", authToken)
+            }
         }
         try {
             conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
@@ -263,6 +269,45 @@ object SyncClient {
             return text
         } finally {
             conn.disconnect()
+        }
+    }
+
+    /**
+     * 注册或登录。
+     *
+     * @param path 接口路径，如 "/auth/register" 或 "/auth/login"
+     */
+    suspend fun auth(
+        endpoint: Endpoint,
+        request: AuthRequest,
+        path: String
+    ): Result<AuthResponse> = withContext(Dispatchers.IO) {
+        try {
+            val url = "http://${endpoint.host}:${endpoint.port}$path"
+            val body = json.encodeToString(AuthRequest.serializer(), request)
+            val text = httpPost(url, body, authToken = null)
+            Result.success(json.decodeFromString(AuthResponse.serializer(), text))
+        } catch (e: Exception) {
+            Log.w(TAG, "认证请求失败", e)
+            Result.failure(e)
+        }
+    }
+
+    /**
+     * 修改密码。
+     */
+    suspend fun changePassword(
+        endpoint: Endpoint,
+        request: PasswordChangeRequest
+    ): Result<AuthResponse> = withContext(Dispatchers.IO) {
+        try {
+            val url = "http://${endpoint.host}:${endpoint.port}/auth/password"
+            val body = json.encodeToString(PasswordChangeRequest.serializer(), request)
+            val text = httpPost(url, body, authToken = AuthManager.account.token)
+            Result.success(json.decodeFromString(AuthResponse.serializer(), text))
+        } catch (e: Exception) {
+            Log.w(TAG, "改密请求失败", e)
+            Result.failure(e)
         }
     }
 

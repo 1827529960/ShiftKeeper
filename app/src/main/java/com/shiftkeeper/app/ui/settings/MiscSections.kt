@@ -2,6 +2,7 @@ package com.shiftkeeper.app.ui.settings
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -13,6 +14,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.shiftkeeper.app.core.AppLogger
@@ -29,8 +31,6 @@ import com.shiftkeeper.app.ui.components.SettingsDivider
  */
 @Composable
 fun UpdateSection(
-    autoCheckUpdate: Boolean,
-    onAutoCheckChange: (Boolean) -> Unit,
     onCheckNow: () -> Unit,
     checking: Boolean,
     statusMessage: String,
@@ -42,15 +42,23 @@ fun UpdateSection(
 ) {
     SectionTitle("更新与反馈")
     SettingsCard {
-        SettingSwitch(
-            title = "自动检查更新",
-            subtitle = "每天检查一次，有更新才提示",
-            checked = autoCheckUpdate,
-            onChange = onAutoCheckChange
-        )
-
-        Spacer(Modifier.height(10.dp))
-        Row {
+        // 自动检查更新强制开启，不提供关闭入口；
+        // 「检查更新」按钮就放在原开关的位置
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    "自动检查更新",
+                    style = MaterialTheme.typography.bodyLarge
+                )
+                Text(
+                    "已开启，每天检查一次；发现新版本会在当天首次打开时提示",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
             Button(onClick = onCheckNow, enabled = !checking) {
                 Text(if (checking) "检查中…" else "检查更新")
             }

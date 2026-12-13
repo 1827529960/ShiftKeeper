@@ -2,9 +2,12 @@ package com.shiftkeeper.app.ui.settings
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -27,7 +30,13 @@ import com.shiftkeeper.app.ui.components.SettingsCard
 @Composable
 fun ProfileSection(
     config: AppConfig,
-    onEdit: () -> Unit
+    /** 是否已设置密码 */
+    hasPassword: Boolean,
+    /** 当前职位名（服务端下发时更准） */
+    positionName: String,
+    onEdit: () -> Unit,
+    onChangePassword: () -> Unit,
+    onLogout: () -> Unit
 ) {
     SectionTitle("我的信息")
     SettingsCard {
@@ -42,12 +51,25 @@ fun ProfileSection(
                     fontWeight = FontWeight.Medium
                 )
                 Text(
-                    config.profile.positionName.ifBlank { "未选择职位" },
+                    positionName.ifBlank { "未选择职位" },
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                Text(
+                    if (hasPassword) "已设置密码" else "未设置密码",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (hasPassword) MaterialTheme.colorScheme.onSurfaceVariant
+                    else MaterialTheme.colorScheme.error
+                )
             }
             OutlinedButton(onClick = onEdit) { Text("修改") }
+        }
+
+        Spacer(Modifier.height(8.dp))
+        Row {
+            OutlinedButton(onClick = onChangePassword) { Text("修改密码") }
+            Spacer(Modifier.width(8.dp))
+            OutlinedButton(onClick = onLogout) { Text("退出登录") }
         }
     }
 }

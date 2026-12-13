@@ -220,6 +220,116 @@ SK_ANNOUNCE:192.168.1.50:45679:default:12
 
 ---
 
+## 三点五、认证接口（0.0.1.9 起）
+
+> 完整的权限体系设计见 `PERMISSIONS.md`。客户端**不含任何密码**，
+> 初始密码由服务端持有。
+
+### 3.5.1 `POST /auth/register` —— 首次注册
+
+手机端首次设置密码时调用。密码在客户端算成 SHA-256 后上报，**服务端只存摘要**。
+
+**请求体**：
+
+```json
+{
+  "deviceId": "a1b2c3d4e5f6a7b8",
+  "displayName": "张师傅",
+  "positionId": "p_operator",
+  "passwordHash": "8d969eef6ecad3c29a3a629280e686cf0c3f5d5a86aff3ca12020c923adc6c92",
+  "appVersion": "0.0.1.9",
+  "timestamp": 1767225600000
+}
+```
+
+**响应体**：
+
+```json
+{
+  "ok": true,
+  "message": "",
+  "account": {
+    "token": "3f7a1c9e2b8d4f6a0c5e9b3d1f7a2c8e",
+    "userId": "u_1024",
+    "role": "operator",
+    "permissions": ["schedule:read", "schedule:sync", "reminder:personal", "profile:self", "app:update", "app:feedback"],
+    "mustChangePassword": false
+  },
+  "positions": [
+    { "id": "admin",    "name": "管理员",     "order": 1, "enabled": true },
+    { "id": "leader",   "name": "值班长",     "order": 2, "enabled": true },
+    { "id": "operator", "name": "运行值班员", "order": 3, "enabled": true }
+  ]
+}
+```
+
+**服务端处理逻辑**：
+
+1. 查 `deviceId` 是否已注册
+2. 已注册 → 比对 `passwordHash`；一致则签发 token，不一致返回 `ok: false`
+3. 未注册 → 创建账号
+   - 若该 `passwordHash` 等于管理员初始密码的摘要 → 授予 `admin` 角色
+   - 否则 → 授予 `positionId` 对应的职位角色
+4. 返回 token、角色、权限清单、职位列表
+
+### 3.5.2 `POST /auth/login` —— 用密码登录
+
+请求体同注册。用于换设备、退出后重新登录。
+
+### 3.5.3 `POST /auth/password` —— 修改密码
+
+**请求体**：
+
+```json
+{
+  "deviceId": "a1b2c3d4e5f6a7b8",
+  "oldHash": "8d969eef6ecad3c29a3a629280e686cf0c3f5d5a86aff3ca12020c923adc6c92",
+  "newHash": "5e884898da28047151d0e56f8dc6292773603d0d6aabbdd62a11ef721d1542d8"
+}
+```
+
+**响应体**：同注册（会换发新 token）。
+
+服务端校验 `oldHash` 是否匹配，匹配则更新为 `newHash` 并换发 token。
+
+### 3.5.4 token 传递方式
+
+已登录的请求带 `X-Auth-Token` 头：
+
+```
+GET  /config    Header: X-Auth-Token: <token>
+POST /report    Header: X-Auth-Token: <token>
+```
+
+**服务端务必校验**：
+
+| 情况 | 返回 |
+|---|---|
+| token 缺失或无效 | `401 {"message":"登录失效"}` |
+| token 过期 | `401 {"message":"登录已过期，请重新登录"}` |
+| 权限不足 | `403 {"message":"没有权限"}` |
+
+客户端收到 401 会清除本地登录态并弹出密码输入框。
+
+### 3.5.5 管理员初始密码
+
+- **服务端预置**管理员账号，密码 `123456`，只存 SHA-256 摘要
+- **客户端 APK 内不含任何密码**
+- 初始密码通过线下方式告知，第一个用它登录的人获得管理员角色
+- 管理员首次登录后服务端应返回 `mustChangePassword: true`，客户端会强制提示改密
+
+### 3.5.6 离线降级
+
+服务端不可达时，客户端会**降级为本地登录**：
+
+- 本地保存密码摘要，用于离线自动登录
+- 离线期间可正常使用本地功能
+- 联网后自动补注册/同步
+
+因此服务端返回 401 时请不要返回 5xx，否则客户端会当成「网络故障」而降级。
+
+---
+
 ## 四、版本号与更新判定
 
 手机端的更新逻辑：

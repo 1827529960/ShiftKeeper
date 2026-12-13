@@ -17,9 +17,9 @@ android {
         minSdk = 24
         targetSdk = 34
         // 版本号规则 A.B.C.D：A 大版本 / B 小版本 / C 修复 / D 测试序号
-        // 0.0.1.8 = 小版本 0.0.1 的第 8 个修复（模块化、六班次、日历联动、常驻后台）
-        versionCode = 10108
-        versionName = "0.0.1.8"
+        // 0.0.1.9 = 小版本 0.0.1 的第 9 个修复（密码登录、权限表、检修可改、常驻指引）
+        versionCode = 10109
+        versionName = "0.0.1.9"
 
         // 友盟+ 广告 SDK AppKey（智能变现 U-AppWin）
         buildConfigField("String", "UMENG_APP_KEY", "\"6b1e20e476a4c90049befa0c\"")

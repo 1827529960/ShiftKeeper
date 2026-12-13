@@ -101,7 +101,7 @@ fun ShiftSection(
             fontWeight = FontWeight.Medium
         )
         Text(
-            "白班、中班、前夜、后夜的时间都能单独调整",
+            "白班、中班、前夜、后夜、检修的时间都能单独调整",
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -127,7 +127,8 @@ private fun ShiftTimeRow(
     shift: ShiftType,
     onUpdate: (ShiftType) -> Unit
 ) {
-    val fixed = shift.kind == ShiftKind.REST || shift.kind == ShiftKind.MAINTENANCE
+    // 只有休息时间固定，检修与上班班次都能改
+    val fixed = shift.kind == ShiftKind.REST
     var editing by remember(shift.id) { mutableStateOf(false) }
     var startText by remember(shift.id) { mutableStateOf(minuteToText(shift.startMinute)) }
     var endText by remember(shift.id) { mutableStateOf(minuteToText(shift.endMinute)) }

@@ -162,6 +162,11 @@ object SyncCoordinator {
     }
 
     /**
+     * 当前已知的服务端地址；还没发现过则返回 null。
+     */
+    fun currentEndpoint(): SyncClient.Endpoint? = cachedEndpoint
+
+    /**
      * 立即上报用户资料（用户刚修改称呼或职位时调用）。
      *
      * 不阻塞调用方，内部在 IO 线程执行。
