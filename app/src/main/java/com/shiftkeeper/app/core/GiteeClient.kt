@@ -15,8 +15,9 @@ import java.util.Locale
 /**
  * Gitee 集成：更新检查（读 Release）+ 日志反馈（写 Issue）。
  *
- * 仓库地址在设置页由用户填写，不在代码里写死，因此应用无需任何账号体系。
- * Token 为可选：只填 owner/repo 也能读 Release；写 Issue 需要 token。
+ * 仓库地址写死在 [BuiltInConfig]，用户不可修改。
+ * 仓库为公开仓库，更新检查无需任何凭据即可工作；
+ * Token 仅在提交反馈（写 Issue）时需要，由用户在设置页填写。
  */
 object GiteeClient {
 
@@ -56,14 +57,32 @@ object GiteeClient {
                 tagName = tag,
                 name = obj.optString("name", tag),
                 body = obj.optString("body", ""),
-                htmlUrl = obj.optString("html_url", "https://gitee.com/$owner/$repo/releases"),
-                publishedAt = obj.optString("created_at", "")
+                // Gitee 的 Release 接口不返回 html_url，用固定规则拼接
+                htmlUrl = "https://gitee.com/$owner/$repo/releases/tag/$tag",
+                // Gitee 把发布时间放在 assets[].created_at，顶层没有该字段
+                publishedAt = (obj.optString("created_at", "") ?: "").ifBlank { parseAssetTime(obj) }
             )
             val hasUpdate = compareVersion(tag, currentVersion) > 0
             CheckResult(hasUpdate, latest, currentVersion, null)
         } catch (e: Exception) {
             Log.w(TAG, "checkUpdate failed", e)
             CheckResult(false, null, currentVersion, e.message ?: "网络异常")
+        }
+    }
+
+    /**
+     * Gitee 的 Release 把发布时间放在 assets[].created_at 里，取第一个非空值。
+     */
+    private fun parseAssetTime(obj: JSONObject): String {
+        return try {
+            val assets = obj.optJSONArray("assets") ?: return ""
+            for (i in 0 until assets.length()) {
+                val t = assets.optJSONObject(i)?.optString("created_at", "") ?: ""
+                if (t.isNotBlank()) return t
+            }
+            ""
+        } catch (e: Exception) {
+            ""
         }
     }
 
