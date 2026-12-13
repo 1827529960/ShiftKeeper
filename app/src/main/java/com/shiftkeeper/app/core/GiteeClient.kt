@@ -28,7 +28,9 @@ object GiteeClient {
         val name: String,
         val body: String,
         val htmlUrl: String,
-        val publishedAt: String
+        val publishedAt: String,
+        /** APK 附件的下载地址，为空表示该 Release 未附安装包 */
+        val apkUrl: String = ""
     )
 
     data class CheckResult(
@@ -60,13 +62,36 @@ object GiteeClient {
                 // Gitee 的 Release 接口不返回 html_url，用固定规则拼接
                 htmlUrl = "https://gitee.com/$owner/$repo/releases/tag/$tag",
                 // Gitee 把发布时间放在 assets[].created_at，顶层没有该字段
-                publishedAt = (obj.optString("created_at", "") ?: "").ifBlank { parseAssetTime(obj) }
+                publishedAt = (obj.optString("created_at", "") ?: "").ifBlank { parseAssetTime(obj) },
+                // 找出 APK 附件的下载地址
+                apkUrl = findApkUrl(obj)
             )
             val hasUpdate = compareVersion(tag, currentVersion) > 0
             CheckResult(hasUpdate, latest, currentVersion, null)
         } catch (e: Exception) {
             Log.w(TAG, "checkUpdate failed", e)
             CheckResult(false, null, currentVersion, e.message ?: "网络异常")
+        }
+    }
+
+    /**
+     * 从 Release 的附件里找出 APK 的下载地址。
+     * 匹配 .apk 后缀，取第一个。
+     */
+    private fun findApkUrl(obj: JSONObject): String {
+        return try {
+            val assets = obj.optJSONArray("assets") ?: return ""
+            for (i in 0 until assets.length()) {
+                val asset = assets.optJSONObject(i) ?: continue
+                val name = asset.optString("name", "") ?: ""
+                if (name.endsWith(".apk", ignoreCase = true)) {
+                    val url = asset.optString("browser_download_url", "") ?: ""
+                    if (url.isNotBlank()) return url
+                }
+            }
+            ""
+        } catch (e: Exception) {
+            ""
         }
     }
 

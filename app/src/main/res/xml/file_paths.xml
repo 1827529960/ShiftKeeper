@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <!-- 系统公共下载目录：下载的更新包 -->
+    <external-path name="downloads" path="Download/" />
+    <!-- 应用私有目录的兜底 -->
+    <files-path name="files" path="." />
+    <cache-path name="cache" path="." />
+</paths>

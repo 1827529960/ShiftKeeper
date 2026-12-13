@@ -48,6 +48,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.shiftkeeper.app.core.AdManager
 import com.shiftkeeper.app.core.AlarmScheduler
+import com.shiftkeeper.app.core.ApkInstaller
 import com.shiftkeeper.app.core.AppConfig
 import com.shiftkeeper.app.core.AppLogger
 import com.shiftkeeper.app.core.BuiltInConfig
@@ -73,6 +74,8 @@ fun SettingsScreen(
     var showClearDialog by remember { mutableStateOf(false) }
     var showResetDialog by remember { mutableStateOf(false) }
     var showHelp by remember { mutableStateOf(false) }
+    var showUpdateDialog by remember { mutableStateOf(false) }
+    var pendingRelease by remember { mutableStateOf<GiteeClient.ReleaseInfo?>(null) }
     var feedbackText by remember { mutableStateOf("") }
     var statusMessage by remember { mutableStateOf("") }
     var checking by remember { mutableStateOf(false) }
@@ -293,10 +296,15 @@ fun SettingsScreen(
                                 checking = false
                                 statusMessage = when {
                                     r.error != null -> "检查失败：${r.error}"
-                                    r.hasUpdate -> "发现新版本 ${r.latest?.tagName}，请到应用商店或 Gitee 下载"
+                                    r.hasUpdate -> "发现新版本 ${r.latest?.tagName}"
                                     else -> "当前已是最新版本"
                                 }
                                 logger.log("Update", "手动检查结果：$statusMessage")
+                                // 发现更新 → 弹出更新对话框
+                                if (r.hasUpdate && r.latest != null) {
+                                    pendingRelease = r.latest
+                                    showUpdateDialog = true
+                                }
                             }
                         },
                         enabled = !checking
@@ -422,6 +430,65 @@ fun SettingsScreen(
             onSaved = {
                 showCycleEditor = false
                 AlarmScheduler.rescheduleAll(context, store.config.value)
+            }
+        )
+    }
+
+    if (showUpdateDialog && pendingRelease != null) {
+        val release = pendingRelease!!
+        AlertDialog(
+            onDismissRequest = { showUpdateDialog = false },
+            title = { Text("发现新版本 ${release.tagName}") },
+            text = {
+                Column {
+                    if (release.body.isNotBlank()) {
+                        Text(
+                            release.body,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(Modifier.height(10.dp))
+                    }
+                    Text(
+                        "当前版本：${VersionSpec.VERSION_NAME}",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    if (release.apkUrl.isBlank()) {
+                        Spacer(Modifier.height(10.dp))
+                        Text(
+                            "该版本未提供安装包，请前往 Gitee 页面手动下载。",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                if (release.apkUrl.isNotBlank()) {
+                    Button(onClick = {
+                        showUpdateDialog = false
+                        statusMessage = "正在下载新版本…"
+                        logger.log("Update", "开始下载 ${release.tagName}")
+                        val started = ApkInstaller.startDownload(
+                            context, release.apkUrl, release.tagName
+                        )
+                        if (!started) {
+                            statusMessage = "下载失败，请检查网络后重试"
+                        }
+                    }) { Text("下载并安装") }
+                } else {
+                    Button(onClick = {
+                        showUpdateDialog = false
+                        runCatching {
+                            context.startActivity(
+                                Intent(Intent.ACTION_VIEW, Uri.parse(release.htmlUrl))
+                            )
+                        }
+                    }) { Text("打开下载页") }
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showUpdateDialog = false }) { Text("稍后") }
             }
         )
     }
