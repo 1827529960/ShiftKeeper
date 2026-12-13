@@ -1,17 +1,16 @@
 package com.shiftkeeper.app.ui
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Card
@@ -26,13 +25,15 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.shiftkeeper.app.core.VersionSpec
 
 /**
- * 详细使用说明页。
+ * 操作说明手册。
+ *
+ * 界面上的按钮不再堆说明文字，细节全部收在这里，
+ * 需要时从「设置 → 关于 → 操作说明」进入。
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -40,7 +41,7 @@ fun HelpScreen(onBack: () -> Unit) {
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("使用说明") },
+                title = { Text("操作说明") },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.primary,
                     titleContentColor = MaterialTheme.colorScheme.onPrimary,
@@ -54,181 +55,229 @@ fun HelpScreen(onBack: () -> Unit) {
             )
         }
     ) { padding ->
-        Column(
-            Modifier
+        LazyColumn(
+            modifier = Modifier
                 .padding(padding)
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+                .fillMaxSize(),
+            contentPadding = PaddingValues(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-
-            HelpCard("一、开始使用：三步搞定") {
-                Step(1, "创建排班周期", "到「设置 → 排班周期 → 新建周期」，" +
-                        "填写周期名称、天数，再逐格点选每天的班次，保存后自动启用。")
-                Step(2, "设置周期第一天", "在「设置 → 周期第一天」中，" +
-                        "把当前模板的「第一天」设为你的实际班表起始日。" +
-                        "这一步最关键——不设置的话排班会从 2024-01-01 开始推算，对不上实际班表。")
-                Step(3, "开启提醒", "在「设置 → 班次提醒」中开启提醒并填写提前分钟数，" +
-                        "App 会在班次开始前发通知栏提醒。")
-            }
-
-            HelpCard("二、排班是怎么算出来的") {
+            item {
                 Text(
-                    "每个模板由两部分决定：\n\n" +
-                            "1. 班次序列（pattern）：一个完整周期内每天上什么班，" +
-                            "例如「上2休2」= 白班、白班、休息、休息。\n\n" +
-                            "2. 周期第一天（anchorDate）：你指定的那一天对应序列里的第 1 项。\n\n" +
-                            "推算公式：\n" +
-                            "  下标 = (目标日期 − 周期第一天) 取模 周期长度\n" +
-                            "  班次 = 序列[下标]\n\n" +
-                            "所以只要设对周期第一天，任意日期的班次都能自动算出来，" +
-                            "而且向前回溯（过去的日期）同样正确。",
-                    style = MaterialTheme.typography.bodyMedium
+                    "倒班助手 v${VersionSpec.VERSION_NAME} · 操作说明",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(bottom = 2.dp)
                 )
             }
 
-            HelpCard("三、常见排班怎么排") {
-                Text(
-                    "• 上2休2：白班 → 白班 → 休息 → 休息，4 天一轮\n\n" +
-                            "• 上4休3：白班 → 白班 → 夜班 → 夜班 → 休息 → 休息 → 休息，7 天一轮\n\n" +
-                            "• 上20休10：白班 × 20 天 → 休息 × 10 天，30 天一轮\n\n" +
-                            "• 上14休7：\n" +
-                            "  前 7 天值班：白班 → 夜班 → 休息 → 白班 → 夜班 → 休息 → 白班\n" +
-                            "  中 7 天检修\n" +
-                            "  后 7 天休息\n" +
-                            "  共 21 天一轮\n\n" +
-                            "这些都可以直接按上面的顺序逐格点出来，不用照抄模板。",
-                    style = MaterialTheme.typography.bodyMedium
-                )
+            item {
+                HelpCard("一、开始使用（三步）") {
+                    Step(
+                        "1",
+                        "创建排班周期",
+                        "设置 → 排班周期 → 新建周期。填名称、定天数，" +
+                                "逐格点选每天的班次，保存。"
+                    )
+                    Step(
+                        "2",
+                        "设定周期第一天",
+                        "在排班周期卡片里把「周期第一天」设成实际班表的首日。" +
+                                "应用据此推算之后所有日期的班次。"
+                    )
+                    Step(
+                        "3",
+                        "设置提醒",
+                        "设置 → 提醒。打开「启用」，设定提前多少分钟通知。"
+                    )
+                }
             }
 
-            HelpCard("四、周期怎么建") {
-                Text(
-                    "点「设置 → 排班周期 → 新建周期」：\n\n" +
-                            "• 填写周期名称（如「上6休2」），保存后显示在周期列表里\n" +
-                            "• 手动输入周期天数（1 - 366 天）\n" +
-                            "• 设置周期第一天\n" +
-                            "• 选择一种班次，点下方格子即可排入\n" +
-                            "• 勾选「应用到全部格子」可一键铺满\n\n" +
-                            "可以创建多个周期，随时切换使用；不想要的可以在列表里删除。",
-                    style = MaterialTheme.typography.bodyMedium
-                )
+            item {
+                HelpCard("二、班次与倒班方式") {
+                    Text(
+                        "内置六个班次，其中四个可轮班、两个固定：",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Bullet("白班、中班、前夜、后夜 —— 上班班次，时间都能改")
+                    Bullet("检修 —— 固定 8:00-17:00，不参与倒班计算")
+                    Bullet("休息 —— 固定，不参与倒班计算")
+                    Spacer(Modifier.height(10.dp))
+                    Text("三种倒班方式（点选即套用默认时间）", style = MaterialTheme.typography.bodyMedium)
+                    Spacer(Modifier.height(4.dp))
+                    Bullet("两班倒：白班 08:00-20:00 · 前夜 20:00-08:00")
+                    Bullet("三班倒：白班 08:00-16:00 · 中班 16:00-24:00 · 后夜 00:00-08:00")
+                    Bullet("四班倒：白班 08:00-14:00 · 中班 14:00-20:00 · 前夜 20:00-02:00 · 后夜 02:00-08:00")
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        "套用预设后仍可单独调整每个班次的时间。" +
+                                "在「设置 → 班次 → 各班次时间」里点班次名称即可修改。",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                }
             }
 
-            HelpCard("五、我的闹钟") {
-                Text(
-                    "除了按排班自动提醒，你还可以自己加闹钟：\n\n" +
-                            "• 到「设置 → 我的闹钟 → 新建闹钟」，指定日期、时间、备注\n" +
-                            "• 到点会发一条通知，响过 1 小时后自动从列表删除\n" +
-                            "• 不想留了随时可以点「删除」\n\n" +
-                            "这类提醒用精确闹钟实现，息屏也能准点响。",
-                    style = MaterialTheme.typography.bodyMedium
-                )
+            item {
+                HelpCard("三、周期怎么建、怎么改") {
+                    Text(
+                        "新建周期：设置 → 排班周期 → 新建周期。",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Bullet("填周期名称，如「两班两倒」")
+                    Bullet("填周期天数（1-366 天）")
+                    Bullet("选一个班次，点下方格子逐个排入")
+                    Bullet("勾「应用到全部格子」可一键铺满，再单独调整个别天")
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        "修改周期：在周期列表点「修改」，改动后点「保存修改」。" +
+                                "也可以创建多个周期随时切换，或点「删除」移除。",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                }
             }
 
-            HelpCard("六、日历怎么看") {
-                Text(
-                    "首页下方是按自然月分组的排班日历：\n\n" +
-                            "• 每个格子显示日号与当天班次，颜色对应：\n" +
-                            "  蓝色=白班，紫色=夜班，青色=检修，灰色=休息\n" +
-                            "• 今天用浅蓝底色标出\n" +
-                            "• 月份标题显示「2026年12月」这样的年月信息\n" +
-                            "• 左右滑动可切换上/下个月，点「回到本月」快速归位\n" +
-                            "• 上方有颜色图例说明各颜色对应的班次",
-                    style = MaterialTheme.typography.bodyMedium
-                )
+            item {
+                HelpCard("四、日历与班次查询") {
+                    Bullet("左右滑动切换上/下个月，点「回到本月」快速归位")
+                    Bullet("点任意一天，上方卡片会切换成那天的班次与日期")
+                    Bullet("日期格上显示农历；法定节假日红色高亮，调休上班日也会标红")
+                    Bullet("再次查看当前状态时，点回今天所在的那一格即可")
+                }
             }
 
-            HelpCard("七、提醒是怎么工作的") {
-                Text(
-                    "• 使用 Android 精确闹钟，息屏状态也能准点触发\n" +
-                            "• 开机后会自动恢复全部闹钟，无需手动开启\n" +
-                            "• 修改提醒设置或切换模板后会立即重新排定，不用重启 App\n" +
-                            "• 提前分钟数可自由填写（0 - 1440 分钟）\n" +
-                            "• 「仅工作班次提醒」开启时，休息日不会打扰你\n\n" +
-                            "提示：Android 12 及以上首次使用可能需要在系统设置里授予" +
-                            "「闹钟和提醒」权限，否则在深度待机时提醒可能延迟。",
-                    style = MaterialTheme.typography.bodyMedium
-                )
+            item {
+                HelpCard("五、提醒与闹钟") {
+                    Text("两种提醒，都在这一页：", style = MaterialTheme.typography.bodyMedium)
+                    Spacer(Modifier.height(6.dp))
+                    Bullet("按排班自动提醒：按班次时间自动通知，可设提前分钟数")
+                    Bullet("我的闹钟：自己加的一次性提醒，到点响过后 1 小时自动删除")
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        "关于常驻后台",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Medium
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        "手机息屏或长时间不打开应用时，系统可能会清理后台进程，" +
+                                "导致提醒延迟甚至不响。为避免这个，应用会：",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Bullet("在通知栏常驻一条「下次提醒」，同时让进程保持存活")
+                    Bullet("把最近一次提醒按系统闹钟方式排定，状态栏会出现闹钟图标")
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        "这是 Android 的平台限制：第三方应用无法把闹钟写进系统自带闹钟应用" +
+                                "（那需要系统签名级权限），也无法阻止系统清理后台。" +
+                                "常驻通知是能做到的最接近的做法。若通知栏里看不到常驻提醒，" +
+                                "请在系统设置中允许本应用后台运行或自启动。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
 
-            HelpCard("八、更新与反馈") {
-                Text(
-                    "• 应用每天静默检查一次最新版本，有更新才发通知，没更新完全不打扰\n" +
-                            "• 点「立即检查更新」可手动查一次\n" +
-                            "• 点「发邮件反馈」会用你的邮件 App 写好内容，诊断信息与\n" +
-                            "  运行日志都自动填好了，补充描述后直接发送\n" +
-                            "• 手机没有邮件应用时，点「复制日志」把内容复制到剪贴板，\n" +
-                            "  发到微信、QQ 或任何地方都行（可复制最近 3 天的日志）\n\n" +
-                            "提交反馈不需要任何令牌或账号配置。",
-                    style = MaterialTheme.typography.bodyMedium
-                )
+            item {
+                HelpCard("六、我的信息") {
+                    Text(
+                        "首次安装或版本更新后，应用会询问两件事：您怎么称呼、当前职位。" +
+                                "称呼会显示在首页，职位用于值班统计。",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Bullet("随时可在「设置 → 我的信息 → 修改」里改")
+                    Bullet("职位列表由值班长在服务端统一设置，应用自动获取")
+                    Bullet("换场站时点「设置 → 数据与隐私 → 清除所有本地数据」即可重新开始")
+                }
             }
 
-            HelpCard("九、数据与隐私") {
-                Text(
-                    "• 无需登录，无账号体系\n" +
-                            "• 全部数据（排班设置、提醒配置、日志）仅存本机应用私有目录\n" +
-                            "• 已关闭系统云备份与设备迁移，换机不会带走数据\n" +
-                            "• 卸载应用会一并清除所有数据\n" +
-                            "• 设置页提供「一键重置为默认状态」，可随时恢复出厂设置\n" +
-                            "• 可在「数据与隐私」中关闭「个性化推荐」",
-                    style = MaterialTheme.typography.bodyMedium
-                )
+            item {
+                HelpCard("七、更新与反馈") {
+                    Bullet("每天自动检查一次新版本，有更新才提示")
+                    Bullet("也可在「设置 → 更新与反馈」手动点「检查更新」")
+                    Bullet("发现问题点「发邮件反馈」，诊断信息与最近 3 天日志会自动填好")
+                    Bullet("没有邮件应用时，点「复制日志」把内容复制到剪贴板，手动发到微信等")
+                }
             }
 
-            HelpCard("十、版本号规则") {
-                Text(
-                    "版本号格式为 A.B.C.D，全部纯数字：\n\n" +
-                            "• A — 大版本更新\n" +
-                            "• B — 小版本更新\n" +
-                            "• C — Bug 修复\n" +
-                            "• D — 测试版序号（仅测试版有，正式发布为 0）\n\n" +
-                            "当前版本：v${VersionSpec.VERSION_NAME}\n" +
-                            "${VersionSpec.describe(VersionSpec.VERSION_NAME)}\n\n" +
-                            "测试阶段从 0.0.0.1 开始递增。",
-                    style = MaterialTheme.typography.bodyMedium
-                )
+            item {
+                HelpCard("八、常见问题") {
+                    Qa(
+                        "日历空白，没有班次？",
+                        "多半是没建周期或没设周期第一天。回设置里检查这两项。"
+                    )
+                    Qa(
+                        "提醒没响？",
+                        "检查系统的通知权限与电池优化设置；" +
+                                "部分国产 ROM 需要手动允许应用后台运行或自启动。"
+                    )
+                    Qa(
+                        "班次时间改了但日历没变？",
+                        "改的是班次定义，日历按周期的格子排布。" +
+                                "还要在周期里把对应格子换成这个班次才会生效。"
+                    )
+                    Qa(
+                        "农历显示不准？",
+                        "内置的农历换算覆盖 1900-2100 年，已逐日核对。" +
+                                "若发现某天有误，请发反馈告诉我们。"
+                    )
+                    Qa(
+                        "怎么完全重来？",
+                        "设置 → 数据与隐私 → 清除所有本地数据，" +
+                                "或用「一键重置」只重置排班与提醒。"
+                    )
+                }
             }
 
-            Spacer(Modifier.height(24.dp))
+            item { Spacer(Modifier.height(20.dp)) }
         }
     }
 }
 
+/**
+ * 说明卡片。
+ */
 @Composable
-private fun HelpCard(title: String, content: @Composable () -> Unit) {
+private fun HelpCard(
+    title: String,
+    content: @Composable () -> Unit
+) {
     Card(
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
+        ),
+        shape = RoundedCornerShape(14.dp)
     ) {
-        Column(Modifier.padding(16.dp)) {
+        Column(Modifier.padding(14.dp)) {
             Text(
                 title,
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.Medium,
-                color = MaterialTheme.colorScheme.primary
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(bottom = 6.dp)
             )
-            Spacer(Modifier.height(8.dp))
             content()
         }
     }
 }
 
+/**
+ * 编号步骤。
+ */
 @Composable
-private fun Step(num: Int, title: String, desc: String) {
-    Row(Modifier.padding(bottom = 10.dp)) {
+private fun Step(num: String, title: String, desc: String) {
+    Row(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
         Text(
-            "$num",
+            num,
             style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.onPrimary,
-            modifier = Modifier
-                .clip(RoundedCornerShape(50))
-                .background(MaterialTheme.colorScheme.primary)
-                .padding(horizontal = 9.dp, vertical = 3.dp)
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.padding(end = 8.dp)
         )
-        Spacer(Modifier.width(10.dp))
         Column {
             Text(title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
             Text(
@@ -237,5 +286,37 @@ private fun Step(num: Int, title: String, desc: String) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
+    }
+}
+
+/**
+ * 要点条目。
+ */
+@Composable
+private fun Bullet(text: String) {
+    Text(
+        "· $text",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(vertical = 2.dp)
+    )
+}
+
+/**
+ * 问答条目。
+ */
+@Composable
+private fun Qa(question: String, answer: String) {
+    Column(Modifier.padding(bottom = 8.dp)) {
+        Text(
+            "Q：$question",
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.Medium
+        )
+        Text(
+            "A：$answer",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
     }
 }

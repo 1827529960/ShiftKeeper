@@ -16,6 +16,9 @@
     <!-- 友盟广告 SDK：网络状态检测与下载类广告安装 -->
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- 常驻后台服务：保证息屏时排班闹钟仍能准点触发 -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
 
     <application
         android:name=".ShiftKeeperApp"
@@ -66,6 +69,16 @@
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
         </receiver>
+
+        <!-- 常驻后台服务：通知栏常驻「下次提醒」，息屏也能准点响 -->
+        <service
+            android:name=".core.AlarmForegroundService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="保持排班提醒在息屏与长时间不打开应用时仍能准点触发" />
+        </service>
 
         <!-- 应用内下载的 APK 通过 FileProvider 授权后唤起系统安装 -->
         <provider

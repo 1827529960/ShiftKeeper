@@ -1,4 +1,4 @@
-package com.shiftkeeper.app.ui
+package com.shiftkeeper.app.ui.dialogs
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -44,6 +44,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.shiftkeeper.app.core.AppConfig
+import com.shiftkeeper.app.ui.ShiftPalette
+import com.shiftkeeper.app.core.AppLogger
 import com.shiftkeeper.app.core.ConfigStore
 import com.shiftkeeper.app.core.Cycle
 import com.shiftkeeper.app.core.ScheduleEngine
@@ -59,12 +61,15 @@ import com.shiftkeeper.app.core.ScheduleEngine
 @Composable
 fun CycleEditorDialog(
     config: AppConfig,
+    /** 传入已有周期即为「修改」，传 null 为「新建」 */
+    initial: Cycle? = null,
     store: ConfigStore,
+    logger: AppLogger? = null,
     onDismiss: () -> Unit,
     onSaved: () -> Unit
 ) {
-    // 每次打开都是全新模板，用户命名后保存为新周期
-    val base = Cycle(
+    // 新建时用全新模板；修改时沿用原有内容
+    val base = initial ?: Cycle(
         id = "", name = "", pattern = listOf("day", "night", "rest"), anchorDate = "2024-01-01"
     )
 
@@ -72,7 +77,7 @@ fun CycleEditorDialog(
     var anchorDate by remember { mutableStateOf(base.anchorDate) }
     var selectedShiftId by remember { mutableStateOf("day") }
     var applyToAll by remember { mutableStateOf(false) }
-    var nameText by remember { mutableStateOf(base.name) }
+    var nameText by remember(base.id) { mutableStateOf(base.name) }
     var lengthText by remember { mutableStateOf(base.cycleLength.toString()) }
 
     val names = config.shiftTypes.associate { it.id to it.name }
@@ -114,7 +119,7 @@ fun CycleEditorDialog(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("自定义排班周期") },
+                title = { Text(if (initial == null) "新建排班周期" else "修改排班周期") },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.primary,
                     titleContentColor = MaterialTheme.colorScheme.onPrimary,
@@ -289,20 +294,33 @@ fun CycleEditorDialog(
                 onClick = {
                     val len = lengthValue ?: return@Button
                     val newCycle = Cycle(
-                        id = "cycle_${System.currentTimeMillis()}",
+                        // 修改时保留原 id，新建时生成新 id
+                        id = base.id.ifBlank { "cycle_${System.currentTimeMillis()}" },
                         name = nameText.trim().ifBlank { "未命名周期" },
                         pattern = pattern,
                         anchorDate = anchorDate.ifBlank { "2024-01-01" },
                         cycleLength = len
                     )
                     store.update { cfg ->
-                        cfg.copy(cycles = cfg.cycles + newCycle, cycleId = newCycle.id)
+                        val exists = cfg.cycles.any { it.id == newCycle.id }
+                        val cycles = if (exists) {
+                            // 修改：替换原位置，保持列表顺序不变
+                            cfg.cycles.map { if (it.id == newCycle.id) newCycle else it }
+                        } else {
+                            cfg.cycles + newCycle
+                        }
+                        cfg.copy(cycles = cycles, cycleId = newCycle.id)
                     }
+                    logger?.log(
+                        "Cycle",
+                        if (initial == null) "新建周期 ${newCycle.name}"
+                        else "修改周期 ${newCycle.name}"
+                    )
                     onSaved()
                 },
                 enabled = lengthValid && display.isNotEmpty() && nameText.isNotBlank(),
                 modifier = Modifier.fillMaxWidth()
-            ) { Text("保存并启用") }
+            ) { Text(if (initial == null) "新建并启用" else "保存修改") }
 
             Spacer(Modifier.height(24.dp))
         }

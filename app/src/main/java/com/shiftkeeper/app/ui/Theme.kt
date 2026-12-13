@@ -39,19 +39,40 @@ private val DarkColors = darkColorScheme(
     error = Color(0xFFFFB4AB)
 )
 
-/** 班次配色：白班/夜班/休息/检修 */
+/**
+ * 班次配色。
+ *
+ * **全应用唯一的配色定义处**——日历、首页、周期编辑器都从这里取色，
+ * 改颜色只需改这里一处。
+ *
+ * 六个班次对应六个索引：
+ * 0 白班、1 中班、2 前夜、3 后夜、4 检修、5 休息
+ */
 object ShiftPalette {
-    val Day = Color(0xFF1E88E5)
-    val Night = Color(0xFF5E35B1)
-    val Rest = Color(0xFF78909C)
-    val Maintenance = Color(0xFF00897B)
+    val Day = Color(0xFF1E88E5)        // 白班：蓝
+    val Mid = Color(0xFF00897B)        // 中班：青绿
+    val Night = Color(0xFF5E35B1)       // 前夜：紫
+    val Night2 = Color(0xFF7E57C2)      // 后夜：淡紫
+    val Maintenance = Color(0xFF00838F) // 检修：青
+    val Rest = Color(0xFF78909C)        // 休息：灰
 
+    /** 按 colorIndex 取色 */
     fun of(index: Int): Color = when (index) {
         0 -> Day
-        1 -> Night
-        2 -> Rest
-        3 -> Maintenance
+        1 -> Mid
+        2 -> Night
+        3 -> Night2
+        4 -> Maintenance
+        5 -> Rest
         else -> Day
+    }
+
+    /** 按班次类型取色（用于没有 colorIndex 的场景） */
+    fun of(kind: com.shiftkeeper.app.core.ShiftKind): Color = when (kind) {
+        com.shiftkeeper.app.core.ShiftKind.DAY -> Day
+        com.shiftkeeper.app.core.ShiftKind.NIGHT -> Night
+        com.shiftkeeper.app.core.ShiftKind.MAINTENANCE -> Maintenance
+        com.shiftkeeper.app.core.ShiftKind.REST -> Rest
     }
 }
 

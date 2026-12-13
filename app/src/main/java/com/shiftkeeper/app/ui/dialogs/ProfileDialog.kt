@@ -1,4 +1,4 @@
-package com.shiftkeeper.app.ui
+package com.shiftkeeper.app.ui.dialogs
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column

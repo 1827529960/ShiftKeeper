@@ -53,6 +53,10 @@ import java.time.YearMonth
 @Composable
 fun CalendarView(
     config: AppConfig,
+    /** 当前选中的日期；为 null 表示跟随今天 */
+    selectedDate: LocalDate? = null,
+    /** 日期被点选时的回调 */
+    onSelectDate: (LocalDate) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val today = remember { LocalDate.now() }
@@ -105,7 +109,13 @@ fun CalendarView(
         ) { page ->
             val ym: YearMonth =
                 currentMonth.plusMonths((page - CENTER_PAGE).toLong())
-            MonthBlock(ym = ym, today = today, config = config)
+            MonthBlock(
+                ym = ym,
+                today = today,
+                config = config,
+                selectedDate = selectedDate,
+                onSelectDate = onSelectDate
+            )
         }
     }
 }
@@ -117,7 +127,9 @@ private const val CENTER_PAGE = 12
 private fun MonthBlock(
     ym: YearMonth,
     today: LocalDate,
-    config: AppConfig
+    config: AppConfig,
+    selectedDate: LocalDate?,
+    onSelectDate: (LocalDate) -> Unit
 ) {
     // 只展开当月，避免为整个滑动区间预先计算
     val byDate = remember(config, ym) {
@@ -156,7 +168,9 @@ private fun MonthBlock(
                         DayCell(
                             date = date,
                             assignment = byDate[date.toString()],
-                            isToday = date == today
+                            isToday = date == today,
+                            isSelected = date == selectedDate,
+                            onClick = { onSelectDate(date) }
                         )
                     } else {
                         Box(
@@ -176,7 +190,9 @@ private fun MonthBlock(
 private fun RowScope.DayCell(
     date: LocalDate,
     assignment: ShiftAssignment?,
-    isToday: Boolean
+    isToday: Boolean,
+    isSelected: Boolean,
+    onClick: () -> Unit
 ) {
     val kind = assignment?.kind ?: ShiftKind.REST
     val color = shiftColor(kind)
@@ -208,8 +224,11 @@ private fun RowScope.DayCell(
             .aspectRatio(0.72f)
             .padding(1.dp)
             .clip(RoundedCornerShape(8.dp))
+            .clickable(onClick = onClick)
             .background(
                 when {
+                    // 选中态优先于今天与节假日底色
+                    isSelected -> MaterialTheme.colorScheme.secondaryContainer
                     isToday -> MaterialTheme.colorScheme.primaryContainer
                     holiday != null && !isMakeup ->
                         Color(0xFFE53935).copy(alpha = 0.08f)
@@ -222,8 +241,9 @@ private fun RowScope.DayCell(
         Text(
             "${date.dayOfMonth}",
             style = MaterialTheme.typography.labelMedium,
-            fontWeight = if (isToday) FontWeight.Bold else FontWeight.Normal,
-            color = if (isToday) MaterialTheme.colorScheme.primary
+            fontWeight = if (isToday || isSelected) FontWeight.Bold else FontWeight.Normal,
+            color = if (isSelected) MaterialTheme.colorScheme.onSecondaryContainer
+            else if (isToday) MaterialTheme.colorScheme.primary
             else MaterialTheme.colorScheme.onSurface
         )
         Spacer(Modifier.height(1.dp))
@@ -260,12 +280,8 @@ private fun RowScope.DayCell(
 }
 
 /** 班次 → 颜色 */
-private fun shiftColor(kind: ShiftKind): Color = when (kind) {
-    ShiftKind.DAY -> Color(0xFF1E88E5)        // 白班：蓝
-    ShiftKind.NIGHT -> Color(0xFF5E35B1)       // 夜班：紫
-    ShiftKind.MAINTENANCE -> Color(0xFF00897B) // 检修：青
-    ShiftKind.REST -> Color(0xFF9E9E9E)        // 休息：灰
-}
+/** 班次配色统一走 ShiftPalette，改一处全局生效 */
+private fun shiftColor(kind: ShiftKind): Color = ShiftPalette.of(kind)
 
 /** 图例：说明各颜色对应班次 */
 @Composable

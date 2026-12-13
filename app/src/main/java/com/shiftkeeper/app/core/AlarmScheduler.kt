@@ -83,6 +83,10 @@ object AlarmScheduler {
         val from = now.toLocalDate()
         val assignments = ScheduleEngine.expand(config, from, from.plusDays(horizon.toLong()))
 
+        // 找出最近的一次提醒，用「闹钟」方式排定，状态栏会显示闹钟图标
+        var nearestMillis = Long.MAX_VALUE
+        var nearestAssignment: ShiftAssignment? = null
+
         assignments.forEachIndexed { index, a ->
             if (config.alarm.onlyWorkShifts && a.isRest) return@forEachIndexed
             val start = ScheduleEngine.startDateTimeOf(a)
@@ -91,8 +95,30 @@ object AlarmScheduler {
             if (triggerAt.isBefore(now)) return@forEachIndexed
 
             val triggerMillis = triggerAt.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+            if (triggerMillis < nearestMillis) {
+                nearestMillis = triggerMillis
+                nearestAssignment = a
+            }
+
             val pi = buildPendingIntent(context, a, REQUEST_BASE + index)
             scheduleExact(am, triggerMillis, pi)
+        }
+
+        // 最近的一次单独用闹钟方式排（系统视为用户可见闹钟）
+        nearestAssignment?.let { a ->
+            try {
+                val showPi = PendingIntent.getActivity(
+                    context, 0,
+                    Intent(context, com.shiftkeeper.app.ui.MainActivity::class.java).apply {
+                        flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                    },
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+                val pi = buildPendingIntent(context, a, REQUEST_BASE + 199)
+                scheduleAsAlarm(am, nearestMillis, pi, showPi)
+            } catch (e: Exception) {
+                android.util.Log.w("ShiftAlarm", "排定闹钟失败", e)
+            }
         }
     }
 
@@ -145,6 +171,32 @@ object AlarmScheduler {
             }
         } catch (e: SecurityException) {
             am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerMillis, pi)
+        }
+    }
+
+    /**
+     * 以「闹钟」方式排定。
+     *
+     * 与 setExactAndAllowWhileIdle 的区别：setAlarmClock 会让系统把这次排定
+     * 当作用户可见的闹钟处理——状态栏出现闹钟图标，且在省电模式下
+     * 不会被延迟或合并。这是在 Android 上能做到的最接近「系统闹钟」的效果。
+     *
+     * 说明：第三方应用无法把闹钟写进系统自带闹钟应用（ACTION_SET_ALARM
+     * 需要 SET_ALARM 签名级权限），这是 Android 的平台限制。
+     */
+    private fun scheduleAsAlarm(
+        am: AlarmManager,
+        triggerMillis: Long,
+        pi: PendingIntent,
+        showIntent: PendingIntent
+    ) {
+        try {
+            val info = AlarmManager.AlarmClockInfo(triggerMillis, showIntent)
+            am.setAlarmClock(info, pi)
+        } catch (e: Exception) {
+            // 设备不支持或权限不足时退回普通精确闹钟
+            android.util.Log.w("ShiftAlarm", "setAlarmClock 失败，退回精确闹钟", e)
+            scheduleExact(am, triggerMillis, pi)
         }
     }
 

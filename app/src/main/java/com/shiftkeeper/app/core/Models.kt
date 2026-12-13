@@ -147,10 +147,25 @@ object BuiltInConfig {
     const val AD_SLOT_REWARD = "106550321"
 }
 
-/** 内置班次类型 */
+/**
+ * 内置班次类型。
+ *
+ * 四个可轮班的班次（白班、中班、前夜、后夜）时间都能改，
+ * 检修与休息是固定时长，不参与倒班计算。
+ *
+ * id 说明（id 保持稳定，老配置里的周期 pattern 依赖它）：
+ * - day    白班
+ * - mid    中班
+ * - night  前夜（沿用旧版的 night id）
+ * - night2 后夜
+ * - maint  检修
+ * - rest   休息
+ */
 val DEFAULT_SHIFT_TYPES: List<ShiftType> = listOf(
     ShiftType("day", "白班", ShiftKind.DAY, 8 * 60, 20 * 60, 0),
-    ShiftType("night", "夜班", ShiftKind.NIGHT, 20 * 60, 8 * 60, 1),
-    ShiftType("rest", "休息", ShiftKind.REST, 0, 0, 2),
-    ShiftType("maint", "检修", ShiftKind.MAINTENANCE, 8 * 60, 17 * 60, 3)
+    ShiftType("mid", "中班", ShiftKind.DAY, 16 * 60, 24 * 60, 1),
+    ShiftType("night", "前夜", ShiftKind.NIGHT, 20 * 60, 8 * 60, 2),
+    ShiftType("night2", "后夜", ShiftKind.NIGHT, 2 * 60, 8 * 60, 3),
+    ShiftType("maint", "检修", ShiftKind.MAINTENANCE, 8 * 60, 17 * 60, 4),
+    ShiftType("rest", "休息", ShiftKind.REST, 0, 0, 5)
 )

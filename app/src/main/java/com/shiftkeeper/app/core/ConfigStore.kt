@@ -56,9 +56,25 @@ class ConfigStore(private val context: Context) {
         } else {
             config.cycleId
         }
+
+        // 补齐六个标准班次：老配置只有 白班/夜班/休息/检修，
+        // 缺「中班」和「后夜」，按默认定义补上。
+        // 时间保留用户改过的值，但名字统一成新的六班次命名。
+        val existing = config.shiftTypes.associateBy { it.id }
+        val mergedShifts = DEFAULT_SHIFT_TYPES.map { def ->
+            val old = existing[def.id]
+            when {
+                old == null -> def
+                // 「夜班」改名为「前夜」，其余保持原时间
+                old.name == "夜班" && def.id == "night" -> old.copy(name = def.name)
+                else -> old
+            }
+        }
+
         val result = config.copy(
             cycles = cleanedCycles,
             cycleId = cleanedId,
+            shiftTypes = mergedShifts,
             personalizedAds = true
         )
         // 有实际变更就落盘，避免每次启动都重复处理
