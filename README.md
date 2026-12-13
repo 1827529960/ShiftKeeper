@@ -154,11 +154,30 @@ implementation("com.umeng.umsdk:asms:1.8.7.2")    // ZIDManager（common 初始�
 更新检查与反馈提交的仓库地址写在 `core/Models.kt` 的 `BuiltInConfig`：
 
 ```kotlin
-const val GITEE_OWNER = "shenkaihao"
+const val GITEE_OWNER = "Alabatens"
 const val GITEE_REPO = "ShiftKeeper"
 ```
 
-设置页不再提供仓库输入框，只保留「Gitee 私人令牌」——令牌属于用户凭据，必须由本人填写。
+仓库地址：https://gitee.com/Alabatens/ShiftKeeper （公开）
+
+公开仓库的原因：Gitee 的 Release 接口对**私有仓库**在不带令牌时返回 404，
+应用就查不到更新。公开后更新检查无需任何凭据，装机即可用。
+
+设置页不再提供仓库输入框，只保留「Gitee 私人令牌」——令牌属于用户凭据，
+必须由本人填写，且仅在提交反馈（写 Issue）时需要。
+
+### 发布新版本
+
+```bash
+# 1. 改版本号（app/build.gradle.kts 的 versionCode / versionName）
+# 2. 构建
+bash build.sh assembleRelease
+# 3. 提交并推送
+git add -A && git commit -m "..." && git push origin master
+# 4. 在 Gitee 上创建 Release，标签与 versionName 一致（如 v0.0.1.2）
+```
+
+Release 创建后，应用内「立即检查更新」与每日静默检查即可发现新版本。
 
 ## 版本号规则
 
