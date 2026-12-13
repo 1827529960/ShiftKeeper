@@ -1,0 +1,26 @@
+# Gradle
+.gradle/
+build/
+local.properties
+
+# 构建产物
+dist/
+*.apk
+*.aab
+
+# IDE
+.idea/
+*.iml
+.vscode/
+
+# 签名文件（切勿提交）
+*.jks
+*.keystore
+keystore.properties
+
+# 系统文件
+.DS_Store
+Thumbs.db
+
+# 日志
+*.log

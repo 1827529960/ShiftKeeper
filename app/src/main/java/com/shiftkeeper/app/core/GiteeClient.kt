@@ -1,0 +1,240 @@
+package com.shiftkeeper.app.core
+
+import android.content.Context
+import android.util.Log
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+/**
+ * Gitee 集成：更新检查（读 Release）+ 日志反馈（写 Issue）。
+ *
+ * 仓库地址在设置页由用户填写，不在代码里写死，因此应用无需任何账号体系。
+ * Token 为可选：只填 owner/repo 也能读 Release；写 Issue 需要 token。
+ */
+object GiteeClient {
+
+    private const val TAG = "GiteeClient"
+
+    data class ReleaseInfo(
+        val tagName: String,
+        val name: String,
+        val body: String,
+        val htmlUrl: String,
+        val publishedAt: String
+    )
+
+    data class CheckResult(
+        val hasUpdate: Boolean,
+        val latest: ReleaseInfo?,
+        val currentVersion: String,
+        val error: String? = null
+    )
+
+    /** 静默检查更新：读取仓库最新 Release，与当前 versionName 比较 */
+    suspend fun checkUpdate(
+        owner: String,
+        repo: String,
+        token: String,
+        currentVersion: String
+    ): CheckResult = withContext(Dispatchers.IO) {
+        if (owner.isBlank() || repo.isBlank()) {
+            return@withContext CheckResult(false, null, currentVersion, "未配置 Gitee 仓库")
+        }
+        try {
+            val url = "https://gitee.com/api/v5/repos/$owner/$repo/releases/latest"
+            val json = get(url, token)
+            val obj = JSONObject(json)
+            val tag = obj.optString("tag_name", "")
+            val latest = ReleaseInfo(
+                tagName = tag,
+                name = obj.optString("name", tag),
+                body = obj.optString("body", ""),
+                htmlUrl = obj.optString("html_url", "https://gitee.com/$owner/$repo/releases"),
+                publishedAt = obj.optString("created_at", "")
+            )
+            val hasUpdate = compareVersion(tag, currentVersion) > 0
+            CheckResult(hasUpdate, latest, currentVersion, null)
+        } catch (e: Exception) {
+            Log.w(TAG, "checkUpdate failed", e)
+            CheckResult(false, null, currentVersion, e.message ?: "网络异常")
+        }
+    }
+
+    /**
+     * 提交反馈到 Gitee Issue。
+     * 需要仓库的 token（settings 页填写）。成功返回 Issue 链接。
+     */
+    suspend fun submitIssue(
+        owner: String,
+        repo: String,
+        token: String,
+        title: String,
+        body: String
+    ): Result<String> = withContext(Dispatchers.IO) {
+        if (owner.isBlank() || repo.isBlank()) {
+            return@withContext Result.failure(IllegalStateException("未配置 Gitee 仓库"))
+        }
+        if (token.isBlank()) {
+            return@withContext Result.failure(IllegalStateException("未配置 Token，无法自动提交"))
+        }
+        try {
+            val url = "https://gitee.com/api/v5/repos/$owner/$repo/issues"
+            val payload = JSONObject()
+                .put("access_token", token)
+                .put("title", title)
+                .put("body", body)
+                .toString()
+            val resp = postJson(url, payload, token)
+            val obj = JSONObject(resp)
+            val html = obj.optString("html_url", "https://gitee.com/$owner/$repo/issues")
+            Result.success(html)
+        } catch (e: Exception) {
+            Log.w(TAG, "submitIssue failed", e)
+            Result.failure(e)
+        }
+    }
+
+    /** 读取仓库 Issues 列表（用于在应用内展示反馈处理状态） */
+    suspend fun listIssues(owner: String, repo: String, token: String): Result<List<String>> =
+        withContext(Dispatchers.IO) {
+            try {
+                val url = "https://gitee.com/api/v5/repos/$owner/$repo/issues?state=all&per_page=20"
+                val arr = org.json.JSONArray(get(url, token))
+                val out = ArrayList<String>()
+                for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    out += "#${o.optInt("number")} ${o.optString("title")}"
+                }
+                Result.success(out)
+            } catch (e: Exception) {
+                Result.failure(e)
+            }
+        }
+
+    // ---------- HTTP ----------
+
+    private fun get(url: String, token: String): String {
+        val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = 15_000
+            readTimeout = 20_000
+            setRequestProperty("Accept", "application/json")
+            setRequestProperty("User-Agent", "ShiftKeeper-Android")
+            if (token.isNotBlank()) setRequestProperty("Authorization", "token $token")
+        }
+        try {
+            val code = conn.responseCode
+            val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+            val text = stream?.bufferedReader()?.use { it.readText() } ?: ""
+            if (code !in 200..299) throw IllegalStateException("HTTP $code: ${text.take(200)}")
+            return text
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    private fun postJson(url: String, json: String, token: String): String {
+        val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            doOutput = true
+            connectTimeout = 15_000
+            readTimeout = 20_000
+            setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            setRequestProperty("Accept", "application/json")
+            setRequestProperty("User-Agent", "ShiftKeeper-Android")
+            if (token.isNotBlank()) setRequestProperty("Authorization", "token $token")
+        }
+        try {
+            conn.outputStream.use { it.write(json.toByteArray(Charsets.UTF_8)) }
+            val code = conn.responseCode
+            val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+            val text = stream?.bufferedReader()?.use { it.readText() } ?: ""
+            if (code !in 200..299) throw IllegalStateException("HTTP $code: ${text.take(200)}")
+            return text
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    /** 比较语义化版本：a > b 返回正数 */
+    fun compareVersion(a: String, b: String): Int {
+        fun parts(v: String) = v.trim().removePrefix("v").removePrefix("V")
+            .split(".", "-", "_")
+            .map { it.filter { c -> c.isDigit() }.toIntOrNull() ?: 0 }
+        val pa = parts(a)
+        val pb = parts(b)
+        val n = maxOf(pa.size, pb.size)
+        for (i in 0 until n) {
+            val x = pa.getOrElse(i) { 0 }
+            val y = pb.getOrElse(i) { 0 }
+            if (x != y) return x - y
+        }
+        return 0
+    }
+}
+
+/**
+ * 应用内日志：写文件，可导出，也可一键打包进反馈正文。
+ * 日志只存在本地，卸载即清除。
+ */
+class AppLogger(private val context: Context) {
+
+    private val logDir: File get() = java.io.File(context.filesDir, "logs").apply { mkdirs() }
+    private val current: File get() = java.io.File(logDir, "app.log")
+
+    fun log(tag: String, message: String) {
+        try {
+            val ts = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.CHINA).format(Date())
+            current.appendText("[$ts] $tag: $message\n")
+            // 限制单文件大小，避免无限增长
+            if (current.length() > 512 * 1024) {
+                val old = java.io.File(logDir, "app.old.log")
+                old.delete()
+                current.renameTo(old)
+            }
+        } catch (e: Exception) {
+        }
+    }
+
+    /** 导出最近日志尾部，用于反馈正文 */
+    fun tail(lines: Int = 200): String {
+        return try {
+            if (!current.exists()) return "（无日志）"
+            current.readLines().takeLast(lines).joinToString("\n")
+        } catch (e: Exception) {
+            "（读取日志失败：${e.message}）"
+        }
+    }
+
+    /** 收集诊断信息，用于反馈 */
+    fun diagnostics(appVersion: String): String {
+        val ts = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.CHINA).format(Date())
+        return buildString {
+            appendLine("### 应用诊断信息")
+            appendLine()
+            appendLine("- 应用版本：$appVersion")
+            appendLine("- 设备：${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}")
+            appendLine("- 系统：Android ${android.os.Build.VERSION.RELEASE} (API ${android.os.Build.VERSION.SDK_INT})")
+            appendLine("- 采集时间：$ts")
+            appendLine()
+            appendLine("### 最近日志")
+            appendLine("```")
+            appendLine(tail())
+            appendLine("```")
+        }
+    }
+
+    fun clear() {
+        try {
+            logDir.listFiles()?.forEach { it.delete() }
+        } catch (e: Exception) {
+        }
+    }
+}

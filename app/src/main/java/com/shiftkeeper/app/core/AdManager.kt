@@ -1,0 +1,368 @@
+package com.shiftkeeper.app.core
+
+import android.app.Activity
+import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import com.umeng.commonsdk.UMConfigure
+import com.umeng.union.UMNativeAD
+import com.umeng.union.UMRewardAD
+import com.umeng.union.UMSplashAD
+import com.umeng.union.UMUnionSdk
+import com.umeng.union.api.UMAdConfig
+import com.umeng.union.api.UMUnionApi
+import com.umeng.union.widget.UMNativeLayout
+
+/**
+ * 友盟+ 广告管理器（智能变现 U-AppWin）。
+ *
+ * 设计原则：
+ * 1. **广告位写死**：slotId 直接来自 [BuiltInConfig]，用户不可修改、不可关闭。
+ * 2. **检测到广告才启动**：所有展示前都先判断 `isReady()` / `isValid()`，
+ *    没有可用素材时静默跳过，绝不空弹窗、不卡流程。
+ * 3. **SDK 不可用时完全降级**：整个类用 try/catch 包裹，
+ *    即使 SDK 初始化失败也不影响排班主功能。
+ * 4. **个性化推荐可关闭**：关闭后不传 userId / customData，
+ *    由友盟侧按非个性化方式填充。
+ */
+object AdManager {
+
+    private const val TAG = "AdManager"
+
+    /** 当前是否允许个性化推荐（默认关闭） */
+    @Volatile
+    private var personalized: Boolean = false
+
+    /** 应用初始化时调用：预初始化 + 正式初始化 */
+    fun init(context: android.content.Context, appKey: String, channel: String) {
+        try {
+            appContext = context.applicationContext
+            // 隐私合规预初始化（用户同意隐私协议前调用）
+            UMConfigure.preInit(context, appKey, channel)
+            if (privacyGranted(context)) {
+                doInit(context, appKey, channel)
+            }
+        } catch (e: Throwable) {
+            android.util.Log.w(TAG, "友盟预初始化失败", e)
+        }
+    }
+
+    /** 用户同意隐私协议后调用，完成正式初始化并启动广告组件 */
+    fun onPrivacyAccepted(context: android.content.Context, appKey: String, channel: String) {
+        try {
+            UMConfigure.submitPolicyGrantResult(context, true)
+            doInit(context, appKey, channel)
+        } catch (e: Throwable) {
+            android.util.Log.w(TAG, "友盟正式初始化失败", e)
+        }
+    }
+
+    private fun doInit(context: android.content.Context, appKey: String, channel: String) {
+        try {
+            if (!UMConfigure.getInitStatus()) {
+                UMConfigure.init(
+                    context, appKey, channel,
+                    UMConfigure.DEVICE_TYPE_PHONE, null
+                )
+            }
+            UMUnionSdk.init(context)
+            android.util.Log.i(TAG, "友盟广告 SDK 初始化完成")
+        } catch (e: Throwable) {
+            android.util.Log.w(TAG, "友盟广告初始化失败", e)
+        }
+    }
+
+    /** 设置个性化推荐开关 */
+    fun setPersonalized(enabled: Boolean) {
+        personalized = enabled
+        android.util.Log.i(TAG, "个性化推荐：${if (enabled) "开启" else "关闭"}")
+    }
+
+    fun isPersonalized(): Boolean = personalized
+
+    /**
+     * 构造广告请求配置。
+     * 关闭个性化推荐时不传 userId / customData，由 SDK 按非个性化方式填充。
+     */
+    private fun buildConfig(slotId: String): UMAdConfig {
+        val builder = UMAdConfig.Builder().setSlotId(slotId)
+        if (personalized) {
+            val ctx = appContext
+            if (ctx != null) {
+                builder.setUserId(
+                    android.provider.Settings.Secure.getString(
+                        ctx.contentResolver,
+                        android.provider.Settings.Secure.ANDROID_ID
+                    ) ?: ""
+                )
+            }
+        }
+        return builder.build()
+    }
+
+    /** 保存应用 Context，供个性化参数取设备标识 */
+    @Volatile
+    private var appContext: android.content.Context? = null
+
+    private fun privacyGranted(context: android.content.Context): Boolean {
+        return try {
+            context.getSharedPreferences("shiftkeeper_privacy", android.content.Context.MODE_PRIVATE)
+                .getBoolean("accepted", false)
+        } catch (e: Throwable) {
+            false
+        }
+    }
+
+    fun setPrivacyAccepted(context: android.content.Context, accepted: Boolean) {
+        try {
+            context.getSharedPreferences("shiftkeeper_privacy", android.content.Context.MODE_PRIVATE)
+                .edit().putBoolean("accepted", accepted).apply()
+        } catch (e: Throwable) {
+        }
+    }
+
+    // ---------------------------------------------------------------
+    // 开屏广告
+    // ---------------------------------------------------------------
+
+    /**
+     * 开屏广告：启动时加载，就绪后自动展示；超时或加载失败则直接放行。
+     * [container] 为承载广告的容器（覆盖全屏）。
+     */
+    fun loadAndShowSplash(
+        activity: Activity,
+        container: ViewGroup,
+        slotId: String,
+        timeoutMs: Int = 4000,
+        onDismiss: () -> Unit
+    ) {
+        if (slotId.isBlank()) {
+            onDismiss()
+            return
+        }
+        try {
+            val config = buildConfig(slotId)
+            UMUnionSdk.loadSplashAd(
+                config,
+                object : UMUnionApi.AdRenderListener<UMSplashAD> {
+                    override fun onSuccess(type: UMUnionApi.AdType, display: UMSplashAD) = Unit
+
+                    override fun onFailure(type: UMUnionApi.AdType, message: String) {
+                        android.util.Log.i(TAG, "开屏广告加载失败：$message")
+                        onDismiss()
+                    }
+
+                    override fun onRenderSuccess(type: UMUnionApi.AdType, display: UMSplashAD) {
+                        // 只有素材就绪才展示
+                        if (!display.isValid) {
+                            onDismiss()
+                            return
+                        }
+                        display.setAdEventListener(object : UMUnionApi.SplashAdListener {
+                            override fun onDismissed() = onDismiss()
+                            override fun onExposed() = Unit
+                            override fun onClicked(view: View) = Unit
+                            override fun onError(code: Int, msg: String) {
+                                android.util.Log.i(TAG, "开屏广告错误：$msg")
+                                onDismiss()
+                            }
+                        })
+                        try {
+                            display.show(container)
+                        } catch (e: Throwable) {
+                            android.util.Log.w(TAG, "开屏广告展示异常", e)
+                            onDismiss()
+                        }
+                    }
+
+                    override fun onRenderFailure(type: UMUnionApi.AdType, message: String) {
+                        android.util.Log.i(TAG, "开屏广告渲染失败：$message")
+                        onDismiss()
+                    }
+                },
+                timeoutMs
+            )
+        } catch (e: Throwable) {
+            android.util.Log.w(TAG, "开屏广告调用异常", e)
+            onDismiss()
+        }
+    }
+
+    // ---------------------------------------------------------------
+    // 插屏广告
+    // ---------------------------------------------------------------
+
+    /** 插屏广告：加载后就绪则立即展示 */
+    fun showInterstitial(activity: Activity, slotId: String) {
+        if (slotId.isBlank()) return
+        try {
+            val config = buildConfig(slotId)
+            UMUnionSdk.getApi().loadInterstitialAd(
+                activity, config,
+                object : UMUnionApi.AdRenderListener<UMUnionApi.AdDisplay> {
+                    override fun onSuccess(type: UMUnionApi.AdType, display: UMUnionApi.AdDisplay) = Unit
+
+                    override fun onFailure(type: UMUnionApi.AdType, message: String) {
+                        android.util.Log.i(TAG, "插屏广告加载失败：$message")
+                    }
+
+                    override fun onRenderSuccess(type: UMUnionApi.AdType, display: UMUnionApi.AdDisplay) {
+                        if (!display.isReady) return
+                        display.setAdEventListener(object : UMUnionApi.AdEventListener {
+                            override fun onExposed() = Unit
+                            override fun onClicked(view: View) = Unit
+                            override fun onError(code: Int, msg: String) = Unit
+                        })
+                        try {
+                            display.show(activity)
+                        } catch (e: Throwable) {
+                            android.util.Log.w(TAG, "插屏广告展示异常", e)
+                        }
+                    }
+
+                    override fun onRenderFailure(type: UMUnionApi.AdType, message: String) {
+                        android.util.Log.i(TAG, "插屏广告渲染失败：$message")
+                    }
+                }
+            )
+        } catch (e: Throwable) {
+            android.util.Log.w(TAG, "插屏广告调用异常", e)
+        }
+    }
+
+    // ---------------------------------------------------------------
+    // 信息流 / banner（原生广告，两者共用 UMNativeAD）
+    // ---------------------------------------------------------------
+
+    /**
+     * 加载原生广告（信息流或 banner，取决于用哪个 slotId）。
+     * 就绪后回调 [onReady]，由调用方创建容器并完成绑定。
+     */
+    fun loadNative(
+        slotId: String,
+        isFeed: Boolean,
+        onReady: (UMNativeAD) -> Unit,
+        onFailed: (String) -> Unit
+    ) {
+        if (slotId.isBlank()) {
+            onFailed("广告位ID未配置")
+            return
+        }
+        try {
+            val config = buildConfig(slotId)
+            val listener = object : UMUnionApi.AdRenderListener<UMNativeAD> {
+                override fun onSuccess(type: UMUnionApi.AdType, display: UMNativeAD) = Unit
+
+                override fun onFailure(type: UMUnionApi.AdType, message: String) {
+                    android.util.Log.i(TAG, "原生广告加载失败：$message")
+                    onFailed(message)
+                }
+
+                override fun onRenderSuccess(type: UMUnionApi.AdType, display: UMNativeAD) {
+                    if (!display.isValid) {
+                        onFailed("素材无效")
+                        return
+                    }
+                    onReady(display)
+                }
+
+                override fun onRenderFailure(type: UMUnionApi.AdType, message: String) {
+                    android.util.Log.i(TAG, "原生广告渲染失败：$message")
+                    onFailed(message)
+                }
+            }
+            if (isFeed) {
+                UMUnionSdk.loadFeedAd(config, listener)
+            } else {
+                UMUnionSdk.loadNativeBannerAd(config, listener)
+            }
+        } catch (e: Throwable) {
+            android.util.Log.w(TAG, "原生广告调用异常", e)
+            onFailed(e.message ?: "未知错误")
+        }
+    }
+
+    /**
+     * 把原生广告绑定到容器视图。
+     * 调用方需提供一个 UMNativeLayout 作为容器。
+     */
+    fun bindNative(
+        context: android.content.Context,
+        ad: UMNativeAD,
+        container: UMNativeLayout,
+        clickViews: List<View>
+    ) {
+        try {
+            ad.bindView(context, container, clickViews)
+            ad.setAdEventListener(object : UMUnionApi.AdEventListener {
+                override fun onExposed() = Unit
+                override fun onClicked(view: View) = Unit
+                override fun onError(code: Int, msg: String) = Unit
+            })
+        } catch (e: Throwable) {
+            android.util.Log.w(TAG, "原生广告绑定异常", e)
+        }
+    }
+
+    // ---------------------------------------------------------------
+    // 激励视频
+    // ---------------------------------------------------------------
+
+    /** 激励视频：加载后就绪才展示，奖励回调返回 true 表示有效 */
+    fun showReward(
+        activity: Activity,
+        slotId: String,
+        onReward: (Boolean) -> Unit
+    ) {
+        if (slotId.isBlank()) return
+        try {
+            val config = buildConfig(slotId)
+            UMUnionSdk.loadRewardAd(
+                config,
+                object : UMUnionApi.AdRenderListener<UMRewardAD> {
+                    override fun onSuccess(type: UMUnionApi.AdType, display: UMRewardAD) = Unit
+
+                    override fun onFailure(type: UMUnionApi.AdType, message: String) {
+                        android.util.Log.i(TAG, "激励广告加载失败：$message")
+                    }
+
+                    override fun onRenderSuccess(type: UMUnionApi.AdType, display: UMRewardAD) {
+                        if (!display.isValid) return
+                        display.setAdEventListener(object : UMUnionApi.RewardAdListener {
+                            override fun onReward(valid: Boolean, extra: Map<String, Any>) {
+                                onReward(valid)
+                            }
+
+                            override fun onDismissed() = Unit
+                            override fun onExposed() = Unit
+                            override fun onClicked(view: View) = Unit
+                            override fun onError(code: Int, msg: String) = Unit
+                        })
+                        try {
+                            display.show(activity)
+                        } catch (e: Throwable) {
+                            android.util.Log.w(TAG, "激励广告展示异常", e)
+                        }
+                    }
+
+                    override fun onRenderFailure(type: UMUnionApi.AdType, message: String) {
+                        android.util.Log.i(TAG, "激励广告渲染失败：$message")
+                    }
+                }
+            )
+        } catch (e: Throwable) {
+            android.util.Log.w(TAG, "激励广告调用异常", e)
+        }
+    }
+
+    /** 悬浮球广告位已预留，暂不接入 UI */
+    fun loadFloatingIcon(activity: Activity, slotId: String) {
+        if (slotId.isBlank()) return
+        try {
+            val config = buildConfig(slotId)
+            UMUnionSdk.loadFloatingIconAd(activity, config, null)
+        } catch (e: Throwable) {
+            android.util.Log.w(TAG, "悬浮球广告调用异常", e)
+        }
+    }
+}

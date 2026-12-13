@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 仅 debug 构建：注册自测入口，用于验证闹钟通知链路 -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <receiver
+            android:name=".core.SelfTestReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.shiftkeeper.app.SELFTEST_NOTIFY" />
+            </intent-filter>
+        </receiver>
+    </application>
+</manifest>
