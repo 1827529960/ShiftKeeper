@@ -1,0 +1,149 @@
+package com.shiftkeeper.app.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.shiftkeeper.app.core.Position
+import com.shiftkeeper.app.core.UserProfile
+
+/**
+ * 用户信息采集对话框。
+ *
+ * 首次安装或版本更新时弹出，询问两件事：
+ * 1. 您怎么称呼（必填）
+ * 2. 您当前职位（可选，列表由服务端下发）
+ *
+ * 之后可随时修改。
+ */
+@Composable
+fun ProfileDialog(
+    /** 已有资料，用于回填 */
+    initial: UserProfile,
+    /** 可选职位（服务端下发） */
+    positions: List<Position>,
+    /** 是否为首次强制填写（首次时不可跳过） */
+    required: Boolean,
+    onDismiss: () -> Unit,
+    onSave: (UserProfile) -> Unit
+) {
+    var nameText by remember { mutableStateOf(initial.displayName) }
+    var positionId by remember { mutableStateOf(initial.positionId) }
+    var nameError by remember { mutableStateOf(false) }
+
+    AlertDialog(
+        onDismissRequest = { if (!required) onDismiss() },
+        title = { Text(if (required) "初次见面，请填写信息" else "修改我的信息") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                OutlinedTextField(
+                    value = nameText,
+                    onValueChange = {
+                        nameText = it
+                        if (it.isNotBlank()) nameError = false
+                    },
+                    label = { Text("您怎么称呼") },
+                    placeholder = { Text("如：张师傅") },
+                    singleLine = true,
+                    isError = nameError,
+                    supportingText = if (nameError) {
+                        { Text("请填写称呼") }
+                    } else null,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                Text(
+                    "选择您当前职位",
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Medium
+                )
+
+                if (positions.isEmpty()) {
+                    Text(
+                        "暂无可选职位，稍后可联网获取值班长设置的职位列表。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                } else {
+                    // 职位较多时用下拉式列表，横向排布避免过长
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        positions.forEach { pos ->
+                            val selected = positionId == pos.id
+                            Row(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .selectable(
+                                        selected = selected,
+                                        onClick = { positionId = pos.id }
+                                    )
+                                    .padding(vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Check,
+                                    contentDescription = null,
+                                    tint = if (selected)
+                                        MaterialTheme.colorScheme.primary
+                                    else MaterialTheme.colorScheme.surfaceVariant,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    pos.name,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = if (selected)
+                                        FontWeight.Medium else FontWeight.Normal
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(onClick = {
+                if (nameText.isBlank()) {
+                    nameError = true
+                    return@Button
+                }
+                val chosen = positions.firstOrNull { it.id == positionId }
+                onSave(
+                    initial.copy(
+                        displayName = nameText.trim(),
+                        positionId = positionId,
+                        positionName = chosen?.name ?: initial.positionName
+                    )
+                )
+            }) { Text("保存") }
+        },
+        dismissButton = {
+            if (!required) {
+                TextButton(onClick = onDismiss) { Text("取消") }
+            }
+        }
+    )
+}

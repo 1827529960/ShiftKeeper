@@ -140,6 +140,50 @@ fun AppRoot(app: ShiftKeeperApp) {
         return
     }
 
+    // 首次安装或版本更新后，需要采集称呼与职位
+    // 触发条件：资料未确认，或已确认过但应用版本号变了
+    val lastProfileVersion = remember { mutableStateOf("") }
+    var showProfile by remember { mutableStateOf(false) }
+    var editingProfile by remember { mutableStateOf(false) }
+
+    LaunchedEffect(config.profileConfirmed, config.profile.lastSeenVersion) {
+        val needProfile = !config.profileConfirmed ||
+            (config.profile.lastSeenVersion.isNotBlank() &&
+                config.profile.lastSeenVersion != com.shiftkeeper.app.core.VersionSpec.VERSION_NAME)
+        if (needProfile) {
+            showProfile = true
+        }
+    }
+
+    // 后台同步：定期探测服务端，发现排班表变化就自动更新
+    LaunchedEffect(Unit) {
+        com.shiftkeeper.app.core.SyncCoordinator.start(context, app)
+    }
+
+    if (showProfile) {
+        ProfileDialog(
+            initial = config.profile,
+            positions = config.enabledPositions,
+            required = !config.profileConfirmed && !editingProfile,
+            onDismiss = { showProfile = false },
+            onSave = { profile ->
+                app.store.update { cfg ->
+                    cfg.copy(
+                        profile = profile.copy(
+                            lastSeenVersion = com.shiftkeeper.app.core.VersionSpec.VERSION_NAME
+                        ),
+                        profileConfirmed = true
+                    )
+                }
+                showProfile = false
+                editingProfile = false
+                // 资料有变，立刻回传服务端，不用等下一个周期
+                com.shiftkeeper.app.core.SyncCoordinator.reportNow(context, app)
+            }
+        )
+        return
+    }
+
     // 开屏广告：广告位写死、默认开启，用户同意隐私协议后展示
     LaunchedEffect(config.privacyAccepted) {
         val shouldShow = config.privacyAccepted && activity != null
@@ -188,7 +232,13 @@ fun AppRoot(app: ShiftKeeperApp) {
                 config = config,
                 store = app.store,
                 logger = app.logger,
-                onBack = { showSettings = false }
+                onBack = { showSettings = false },
+                onEditProfile = {
+                    // 回到首页层级打开资料编辑框
+                    showSettings = false
+                    editingProfile = true
+                    showProfile = true
+                }
             )
         } else {
             HomeScreen(

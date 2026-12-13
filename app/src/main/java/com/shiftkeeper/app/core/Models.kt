@@ -90,13 +90,29 @@ data class AppConfig(
     val giteeToken: String = "",
     val autoCheckUpdate: Boolean = true,
     val personalizedAds: Boolean = true,
-    val privacyAccepted: Boolean = false
+    val privacyAccepted: Boolean = false,
+    /** 用户身份：称呼与职位 */
+    val profile: UserProfile = UserProfile(),
+    /** 职位列表（服务端下发，本地缓存） */
+    val positions: List<Position> = emptyList(),
+    /** 已同步的服务端配置版本 */
+    val remoteVersion: Long = 0,
+    /** 是否已完成首次信息采集（称呼） */
+    val profileConfirmed: Boolean = false,
+    /**
+     * 已知服务端地址，如 "192.168.1.50:45679"。
+     * 留空则依赖局域网广播自动发现。多数情况下不需要填。
+     */
+    val knownServer: String = ""
 ) {
     val currentCycle: Cycle? get() = cycles.firstOrNull { it.id == cycleId } ?: cycles.firstOrNull()
     val shiftById: Map<String, ShiftType> get() = shiftTypes.associateBy { it.id }
     /** 尚未到点的自定义闹钟，按时间升序 */
     val pendingCustomAlarms: List<CustomAlarm>
         get() = customAlarms.sortedBy { it.triggerAt }
+    /** 可选职位（仅启用项） */
+    val enabledPositions: List<Position>
+        get() = positions.filter { it.enabled }.sortedBy { it.order }
 }
 
 /**

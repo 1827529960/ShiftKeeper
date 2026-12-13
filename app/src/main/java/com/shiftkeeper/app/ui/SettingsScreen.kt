@@ -67,7 +67,8 @@ fun SettingsScreen(
     config: AppConfig,
     store: ConfigStore,
     logger: AppLogger,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    onEditProfile: () -> Unit = {}
 ) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -126,17 +127,11 @@ fun SettingsScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
 
-            SectionTitle("排班周期")
+            SectionTitle("排班")
             Card {
-                Column(Modifier.padding(vertical = 8.dp)) {
+                Column(Modifier.padding(vertical = 4.dp)) {
                     if (config.cycles.isEmpty()) {
-                        Text(
-                            "还没有周期。点下方按钮创建自己的排班周期，" +
-                                    "设定天数与班次后命名保存即可。",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
-                        )
+                        EmptyHint("还没有周期，点下方按钮创建自己的排班周期")
                     }
                     config.cycles.forEach { cycle ->
                         Row(
@@ -145,7 +140,7 @@ fun SettingsScreen(
                                 .clickable {
                                     applyConfig { it.copy(cycleId = cycle.id) }
                                 }
-                                .padding(start = 16.dp, top = 12.dp, bottom = 12.dp, end = 4.dp),
+                                .padding(start = 16.dp, top = 10.dp, bottom = 10.dp, end = 4.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             RadioButton(
@@ -154,7 +149,7 @@ fun SettingsScreen(
                                     applyConfig { it.copy(cycleId = cycle.id) }
                                 }
                             )
-                            Spacer(Modifier.width(8.dp))
+                            Spacer(Modifier.width(4.dp))
                             Text(
                                 cycle.name,
                                 style = MaterialTheme.typography.bodyLarge,
@@ -174,26 +169,10 @@ fun SettingsScreen(
                             }) { Text("删除") }
                         }
                     }
-                    Divider(Modifier.padding(horizontal = 16.dp))
-                    TextButton(
-                        onClick = { showCycleEditor = true },
-                        modifier = Modifier.padding(horizontal = 8.dp)
-                    ) { Text("新建周期…") }
-                }
-            }
 
-            // 周期第一天：只显示当前选中的周期
-            config.currentCycle?.let { cycle ->
-                SectionTitle("周期第一天")
-                Card {
-                    Column(Modifier.padding(16.dp)) {
-                        Text(
-                            "「${cycle.name}」的第一天对应的日期。" +
-                                    "应用据此推算所有班次，请设为实际班表的起始日。",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Spacer(Modifier.height(10.dp))
+                    // 周期第一天：跟随当前选中的周期
+                    config.currentCycle?.let { cycle ->
+                        Divider(Modifier.padding(horizontal = 16.dp))
                         AnchorRow(
                             cycleId = cycle.id,
                             anchorDate = cycle.anchorDate,
@@ -208,10 +187,16 @@ fun SettingsScreen(
                             }
                         )
                     }
+
+                    Divider(Modifier.padding(horizontal = 16.dp))
+                    TextButton(
+                        onClick = { showCycleEditor = true },
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                    ) { Text("新建周期…") }
                 }
             }
 
-            SectionTitle("班次提醒")
+            SectionTitle("提醒")
             Card {
                 Column(Modifier.padding(16.dp)) {
                     SettingSwitch(
@@ -279,23 +264,18 @@ fun SettingsScreen(
             }
 
             // 自定义闹钟：手动创建，可删除，响过 1 小时自动清除
-            SectionTitle("我的闹钟")
             Card {
                 Column(Modifier.padding(16.dp)) {
                     Text(
-                        "到点会发送一条通知，响过 1 小时后自动删除。",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        "我的闹钟",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Medium
                     )
-                    Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.height(4.dp))
 
                     val alarms = config.pendingCustomAlarms
                     if (alarms.isEmpty()) {
-                        Text(
-                            "暂无闹钟",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                        EmptyHint("暂无闹钟，点下方新建")
                     } else {
                         alarms.forEach { alarm ->
                             val dt = try {
@@ -339,22 +319,14 @@ fun SettingsScreen(
                         }
                     }
 
-                    Spacer(Modifier.height(8.dp))
-                    Button(onClick = { showCustomAlarmDialog = true }) { Text("新建闹钟") }
+                    Spacer(Modifier.height(10.dp))
+                    OutlinedButton(onClick = { showCustomAlarmDialog = true }) { Text("新建闹钟") }
                 }
             }
 
             SectionTitle("更新与反馈")
             Card {
                 Column(Modifier.padding(16.dp)) {
-                    Text(
-                        "应用会每天静默检查一次新版本，有更新才提示。" +
-                                "更新源：Gitee 仓库 ${BuiltInConfig.GITEE_OWNER}/${BuiltInConfig.GITEE_REPO}（已内置，不可修改）。",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(Modifier.height(12.dp))
-
                     SettingSwitch(
                         title = "每日自动检查更新",
                         subtitle = "有更新才通知，没更新不打扰",
@@ -464,8 +436,7 @@ fun SettingsScreen(
             Card {
                 Column(Modifier.padding(16.dp)) {
                     Text(
-                        "本应用无需登录，全部数据仅保存在本机应用私有目录，不上传任何服务器。" +
-                                "卸载应用会一并清除这些数据。已关闭系统云备份，设备迁移也不会带走数据。",
+                        "数据全部保存在本机，卸载即清除。",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -486,6 +457,27 @@ fun SettingsScreen(
                 }
             }
 
+            SectionTitle("我的信息")
+            Card {
+                Column(Modifier.padding(16.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                config.profile.displayName.ifBlank { "未填写" },
+                                style = MaterialTheme.typography.bodyLarge,
+                                fontWeight = FontWeight.Medium
+                            )
+                            Text(
+                                config.profile.positionName.ifBlank { "未选择职位" },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        OutlinedButton(onClick = onEditProfile) { Text("修改") }
+                    }
+                }
+            }
+
             SectionTitle("关于")
             Card {
                 Column(Modifier.padding(16.dp)) {
@@ -494,7 +486,7 @@ fun SettingsScreen(
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.Medium
                     )
-                    Spacer(Modifier.height(12.dp))
+                    Spacer(Modifier.height(10.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(onClick = { showHelp = true }) { Text("使用说明") }
                         OutlinedButton(onClick = { showResetDialog = true }) { Text("一键重置") }
@@ -650,6 +642,19 @@ fun SettingsScreen(
             }
         )
     }
+}
+
+/**
+ * 空状态提示：浅色次要文字，替代冗长的说明段落。
+ */
+@Composable
+private fun EmptyHint(text: String) {
+    Text(
+        text,
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+    )
 }
 
 @Composable

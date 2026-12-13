@@ -36,6 +36,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 import com.shiftkeeper.app.core.AppConfig
+import com.shiftkeeper.app.core.HolidayData
+import com.shiftkeeper.app.core.LunarCalendar
 import com.shiftkeeper.app.core.ScheduleEngine
 import com.shiftkeeper.app.core.ShiftAssignment
 import com.shiftkeeper.app.core.ShiftKind
@@ -180,15 +182,39 @@ private fun RowScope.DayCell(
     val color = shiftColor(kind)
     val isRest = kind == ShiftKind.REST
 
+    // 农历与节假日
+    val lunar = remember(date) { LunarCalendar.from(date) }
+    val holiday = remember(date) { HolidayData.holidayOf(date) }
+    val traditional = remember(date) { LunarCalendar.traditionalFestival(date) }
+    val isMakeup = holiday?.kind == HolidayData.Kind.MAKEUP_WORKDAY
+
+    // 节假日优先显示节日名，其次农历日名
+    val subText = when {
+        holiday != null && !isMakeup -> holiday.name
+        traditional != null -> traditional
+        else -> lunar?.dayText ?: ""
+    }
+    val subColor = when {
+        isMakeup -> Color(0xFFE53935)              // 调休上班：红
+        holiday != null -> Color(0xFFE53935)       // 法定假日：红
+        traditional != null -> Color(0xFFD81B60)   // 传统节日：粉红
+        else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
+    }
+    val isFestival = subColor != MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
+
     Column(
         Modifier
             .weight(1f)
-            .aspectRatio(0.82f)
-            .padding(1.5.dp)
+            .aspectRatio(0.72f)
+            .padding(1.dp)
             .clip(RoundedCornerShape(8.dp))
             .background(
-                if (isToday) MaterialTheme.colorScheme.primaryContainer
-                else Color.Transparent
+                when {
+                    isToday -> MaterialTheme.colorScheme.primaryContainer
+                    holiday != null && !isMakeup ->
+                        Color(0xFFE53935).copy(alpha = 0.08f)
+                    else -> Color.Transparent
+                }
             ),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
@@ -200,17 +226,28 @@ private fun RowScope.DayCell(
             color = if (isToday) MaterialTheme.colorScheme.primary
             else MaterialTheme.colorScheme.onSurface
         )
-        Spacer(Modifier.height(3.dp))
+        Spacer(Modifier.height(1.dp))
+        // 农历日名 / 节日名
+        Text(
+            subText,
+            style = MaterialTheme.typography.labelSmall,
+            fontSize = 8.sp,
+            lineHeight = 9.sp,
+            color = subColor,
+            fontWeight = if (isFestival) FontWeight.Medium else FontWeight.Normal,
+            maxLines = 1
+        )
+        Spacer(Modifier.height(2.dp))
         // 班次色块
         Box(
             Modifier
-                .size(width = 22.dp, height = 5.dp)
-                .clip(RoundedCornerShape(3.dp))
+                .size(width = 20.dp, height = 4.dp)
+                .clip(RoundedCornerShape(2.dp))
                 .background(
                     if (isRest) color.copy(alpha = 0.35f) else color
                 )
         )
-        Spacer(Modifier.height(2.dp))
+        Spacer(Modifier.height(1.dp))
         Text(
             assignment?.shiftName ?: "",
             style = MaterialTheme.typography.labelSmall,
