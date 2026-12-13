@@ -56,6 +56,18 @@ object AlarmScheduler {
                     description = "上班前的班次提醒通知"
                     enableVibration(true)
                     setShowBadge(true)
+                    // 通知本身也带声音（即使播放铃声失败也能听到）
+                    setSound(
+                        android.media.RingtoneManager.getDefaultUri(
+                            android.media.RingtoneManager.TYPE_ALARM
+                        ),
+                        android.media.AudioAttributes.Builder()
+                            .setUsage(android.media.AudioAttributes.USAGE_ALARM)
+                            .setContentType(
+                                android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION
+                            )
+                            .build()
+                    )
                 }
                 nm.createNotificationChannel(channel)
             }
@@ -296,6 +308,8 @@ object AlarmScheduler {
         try {
             NotificationManagerCompat.from(context).notify(date.hashCode(), notification)
             android.util.Log.i("ShiftAlarm", "notify() 调用成功 id=${date.hashCode()}")
+            // 上班提醒要出声：播放系统铃声
+            ShiftRingtone.play(context, looping = true)
         } catch (e: SecurityException) {
             android.util.Log.w("ShiftAlarm", "未授予通知权限，无法显示提醒", e)
         } catch (e: Exception) {

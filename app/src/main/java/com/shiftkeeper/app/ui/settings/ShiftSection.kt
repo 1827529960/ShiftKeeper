@@ -8,9 +8,11 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -45,7 +47,8 @@ import com.shiftkeeper.app.ui.components.SettingsDivider
 fun ShiftSection(
     config: AppConfig,
     onApplyPreset: (ShiftPresets.Preset) -> Unit,
-    onUpdateShift: (ShiftType) -> Unit
+    /** 进入班次时间编辑页（三级） */
+    onEditShift: (ShiftType) -> Unit
 ) {
     SectionTitle("班次")
     SettingsCard {
@@ -112,7 +115,7 @@ fun ShiftSection(
         }
 
         config.shiftTypes.forEach { shift ->
-            ShiftTimeRow(shift = shift, onUpdate = onUpdateShift)
+            ShiftTimeRow(shift = shift, onClick = { onEditShift(shift) })
         }
     }
 }
@@ -122,24 +125,21 @@ fun ShiftSection(
  *
  * 检修与休息的时间固定，用只读样式展示。
  */
+/**
+ * 单个班次的时间行。
+ *
+ * 点击进入时间编辑页（三级）。
+ */
 @Composable
 private fun ShiftTimeRow(
     shift: ShiftType,
-    onUpdate: (ShiftType) -> Unit
+    onClick: () -> Unit
 ) {
-    // 只有休息时间固定，检修与上班班次都能改
     val fixed = shift.kind == ShiftKind.REST
-    var editing by remember(shift.id) { mutableStateOf(false) }
-    var startText by remember(shift.id) { mutableStateOf(minuteToText(shift.startMinute)) }
-    var endText by remember(shift.id) { mutableStateOf(minuteToText(shift.endMinute)) }
-
-    val startValid = remember(startText) { parseMinute(startText) != null }
-    val endValid = remember(endText) { parseMinute(endText) != null }
-
     Row(
         Modifier
             .fillMaxWidth()
-            .clickable(enabled = !fixed) { editing = !editing }
+            .clickable { onClick() }
             .padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -156,49 +156,17 @@ private fun ShiftTimeRow(
             )
         }
 
-        if (!editing) {
-            Text(
-                if (shift.kind == ShiftKind.REST) "—"
-                else "${minuteToText(shift.startMinute)}-${minuteToText(shift.endMinute)}",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-        }
-    }
-
-    if (editing && !fixed) {
-        Row(
-            Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            OutlinedTextField(
-                value = startText,
-                onValueChange = { startText = it.filter { c -> c.isDigit() || c == ':' } },
-                label = { Text("开始") },
-                singleLine = true,
-                isError = !startValid,
-                modifier = Modifier.weight(1f)
-            )
-            Spacer(Modifier.width(8.dp))
-            OutlinedTextField(
-                value = endText,
-                onValueChange = { endText = it.filter { c -> c.isDigit() || c == ':' } },
-                label = { Text("结束") },
-                singleLine = true,
-                isError = !endValid,
-                modifier = Modifier.weight(1f)
-            )
-            Spacer(Modifier.width(8.dp))
-            Button(
-                onClick = {
-                    val s = parseMinute(startText) ?: return@Button
-                    val e = parseMinute(endText) ?: return@Button
-                    onUpdate(shift.copy(startMinute = s, endMinute = e))
-                    editing = false
-                },
-                enabled = startValid && endValid
-            ) { Text("确定") }
-        }
+        Text(
+            if (fixed) "—" else "${minuteToText(shift.startMinute)}-${minuteToText(shift.endMinute)}",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+        Icon(
+            Icons.Filled.ChevronRight,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(18.dp)
+        )
     }
 }
 

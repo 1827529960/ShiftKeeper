@@ -6,6 +6,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import android.util.Log
 
 /**
  * 各品牌手机的后台运行（自启动）设置指引。
@@ -31,7 +32,11 @@ object BackgroundGuide {
         val brand: String,
         val paths: List<String>,
         val helpUrl: String,
-        val components: List<ComponentName>
+        val components: List<ComponentName>,
+        /** 详细步骤说明（四级页用），逐条列出 */
+        val details: List<String> = emptyList(),
+        /** 补充说明 */
+        val notes: List<String> = emptyList()
     )
 
     /** 小米 / Redmi / POCO */
@@ -52,6 +57,19 @@ object BackgroundGuide {
                 "com.miui.powerkeeper",
                 "com.miui.powerkeeper.ui.HiddenAppsConfigActivity"
             )
+        ),
+        details = listOf(
+            "第 1 步：打开「设置」→「应用设置」→「应用管理」，找到「倒班助手」",
+            "第 2 步：点进「权限管理」→「自启动」，把开关打开",
+            "第 3 步：回到应用信息页，点「省电策略」，选择「无限制」",
+            "第 4 步：设置 → 电池 → 电池优化 → 下拉选择「所有应用」，" +
+                    "找到「倒班助手」，设为「无限制」",
+            "第 5 步：设置 → 通知与控制中心 → 通知 → 找到「倒班助手」，" +
+                    "允许通知、允许声音、允许浮窗"
+        ),
+        notes = listOf(
+            "MIUI / HyperOS 的「省电策略」不设为无限制，息屏后应用会被冻结",
+            "如果找不到「自启动」，在应用管理页右上角搜索框搜「自启动」"
         )
     )
 
@@ -73,6 +91,20 @@ object BackgroundGuide {
                 "com.huawei.systemmanager",
                 "com.huawei.systemmanager.optimize.process.ProtectActivity"
             )
+        ),
+        details = listOf(
+            "第 1 步：打开「手机管家」，或在设置里搜索「应用启动管理」",
+            "第 2 步：在「应用启动管理」里找到「倒班助手」",
+            "第 3 步：关掉右侧的「自动管理」开关（关键）",
+            "第 4 步：在弹出的选项里勾选「允许自启动」、「允许关联启动」、" +
+                    "「允许后台活动」三个开关",
+            "第 5 步：设置 → 电池 → 电池优化 → 左上角「▼」选「所有应用」→ " +
+                    "找到「倒班助手」→ 设为「不允许」",
+            "第 6 步：多任务界面下拉「倒班助手」卡片加锁，防止被一键清理"
+        ),
+        notes = listOf(
+            "「自动管理」是总开关，不关掉的话下面的三个开关设了也不生效",
+            "HarmonyOS 5 及以上版本的路径略有不同，搜索「应用启动管理」最稳妥"
         )
     )
 
@@ -89,6 +121,16 @@ object BackgroundGuide {
                 "com.hihonor.systemmanager",
                 "com.hihonor.systemmanager.startupmgr.ui.StartupNormalAppListActivity"
             )
+        ),
+        details = listOf(
+            "第 1 步：设置 → 应用和服务 → 应用启动管理",
+            "第 2 步：找到「倒班助手」，关掉「自动管理」",
+            "第 3 步：勾选「允许自启动」、「允许关联启动」、「允许后台活动」",
+            "第 4 步：设置 → 电池 → 电池优化 → 设为「不允许」",
+            "第 5 步：多任务界面给「倒班助手」卡片加锁"
+        ),
+        notes = listOf(
+            "MagicOS 与华为 EMUI 设置逻辑一致，只是入口名称不同"
         )
     )
 
@@ -114,6 +156,18 @@ object BackgroundGuide {
                 "com.oplus.safecenter",
                 "com.oplus.safecenter.permission.startup.StartupAppListActivity"
             )
+        ),
+        details = listOf(
+            "第 1 步：打开「手机管家」→ 权限隐私 → 自启动管理",
+            "第 2 步：找到「倒班助手」，把开关打开",
+            "第 3 步：设置 → 电池 → 省电设置 → 应用耗电管理",
+            "第 4 步：找到「倒班助手」，允许后台运行、允许自启动、允许关联启动",
+            "第 5 步：设置 → 电池 → 后台运行管理 → 选「允许」",
+            "第 6 步：设置 → 通知与通知中心 → 找到「倒班助手」→ 允许通知与声音"
+        ),
+        notes = listOf(
+            "ColorOS 有三个地方要设，漏一个都可能被限制",
+            "如果找不到「自启动管理」，在手机管家首页搜索框搜「自启动」"
         )
     )
 
@@ -135,6 +189,18 @@ object BackgroundGuide {
                 "com.vivo.permissionmanager",
                 "com.vivo.permissionmanager.activity.SoftPermissionDetailActivity"
             )
+        ),
+        details = listOf(
+            "第 1 步：设置 → 应用与权限 → 权限管理 → 自启动",
+            "第 2 步：找到「倒班助手」，打开开关",
+            "第 3 步：设置 → 电池 → 后台耗电管理",
+            "第 4 步：找到「倒班助手」，选择「允许后台高耗电」",
+            "第 5 步：设置 → 电池 → 关闭「后台限制」与省电模式",
+            "第 6 步：设置 → 通知与通知中心 → 找到「倒班助手」→ 允许通知与声音"
+        ),
+        notes = listOf(
+            "「允许后台高耗电」是 vivo 最关键的一项，不开会限制后台",
+            "OriginOS / FuntOS 的路径基本一致"
         )
     )
 
@@ -156,6 +222,18 @@ object BackgroundGuide {
                 "com.samsung.android.lool",
                 "com.samsung.android.sm.battery.ui.BatteryActivity"
             )
+        ),
+        details = listOf(
+            "第 1 步：设置 → 应用程序 → 特殊应用权限 → 不受限制的后台活动",
+            "第 2 步：找到「倒班助手」，选「允许」",
+            "第 3 步：设置 → 电池 → 后台使用限制",
+            "第 4 步：找到「倒班助手」，设为「不受限制」",
+            "第 5 步：设置 → 电池 → 删除应用未使用的后台数据 → 关闭",
+            "第 6 步：设置 → 通知 → 找到「倒班助手」→ 允许通知与声音"
+        ),
+        notes = listOf(
+            "One UI 的「不受限制的后台活动」是关键，缺这项会被 Doze 挂起",
+            "三星的「删除应用未使用的后台数据」默认开启，会杀掉后台应用"
         )
     )
 
@@ -167,7 +245,16 @@ object BackgroundGuide {
             "设置 → 电池 → 后台耗电管理 → 允许"
         ),
         helpUrl = "https://www.meizu.com/support/",
-        components = listOf()
+        components = listOf(),
+        details = listOf(
+            "第 1 步：设置 → 应用管理 → 找到「倒班助手」→ 权限管理 → 后台管理",
+            "第 2 步：选择「允许后台运行」",
+            "第 3 步：设置 → 电池 → 后台耗电管理 → 找到「倒班助手」→ 允许",
+            "第 4 步：设置 → 通知 → 允许通知与声音"
+        ),
+        notes = listOf(
+            "魅族系统版本差异较大，搜「后台管理」最快"
+        )
     )
 
     /** 其他厂商的通用建议 */
@@ -179,7 +266,18 @@ object BackgroundGuide {
             "在多任务界面给本应用卡片加锁"
         ),
         helpUrl = "https://developer.android.com/topic/performance/background-optimization",
-        components = listOf()
+        components = listOf(),
+        details = listOf(
+            "第 1 步：在系统设置里搜索「自启动」或「后台运行」",
+            "第 2 步：找到「倒班助手」，允许自启动与后台活动",
+            "第 3 步：在系统设置里搜索「电池优化」或「省电」，把本应用设为「无限制」",
+            "第 4 步：在应用管理里解除本应用的省电限制",
+            "第 5 步：在多任务界面给「倒班助手」卡片加锁",
+            "第 6 步：在通知设置里允许通知与声音"
+        ),
+        notes = listOf(
+            "不同品牌的叫法不一样，但都是这三件事：允许自启动、解除省电限制、允许通知声音"
+        )
     )
 
     /** 全部品牌（用于展示列表） */
@@ -209,21 +307,43 @@ object BackgroundGuide {
         }
     }
 
+    /** 上次跳转的时间戳，用于防抖 */
+    private var lastJumpAt = 0L
+
     /**
      * 尝试跳转到该品牌的自启动/后台管理设置页。
      *
      * 顺序：品牌专属组件 → 系统通用 Intent → 应用详情页。
      *
+     * **防抖**：3 秒内的重复点击直接忽略。
+     * 用户的实际反馈是"点一次跳好几次"——设置页在跳转过程中会重新
+     * 组合（recompose），点击回调可能被再次触发。这里用时间戳挡住。
+     *
      * @return 是否成功跳转
      */
     fun jumpToBackgroundSettings(context: Context, guide: Guide = currentGuide()): Boolean {
+        // 防抖：3 秒内不重复跳转
+        val now = System.currentTimeMillis()
+        if (now - lastJumpAt < 3000) {
+            Log.d("BackgroundGuide", "忽略重复跳转")
+            return true
+        }
+        lastJumpAt = now
+
         // 1. 品牌专属设置页
+        //
+        // 注意：不能只看 startActivity 是否抛异常。有些机型上目标 Activity
+        // 存在但会立刻 onActivityNotFound 式返回，导致用户看到"跳了但没反应"。
+        // 因此这里用 resolveActivity 预先确认，再依次尝试。
         for (component in guide.components) {
             val intent = Intent().apply {
                 setComponent(component)
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
-            if (runCatching { context.startActivity(intent) }.isSuccess) return true
+            if (intent.resolveActivity(context.packageManager) != null) {
+                val ok = runCatching { context.startActivity(intent) }.isSuccess
+                if (ok) return true
+            }
         }
 
         // 2. 系统通用：忽略电池优化

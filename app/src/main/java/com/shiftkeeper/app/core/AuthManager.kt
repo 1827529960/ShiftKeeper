@@ -193,7 +193,16 @@ object AuthManager {
         }
 
         if (endpoint == null) {
-            return@withContext AuthResponse(ok = false, message = "密码错误或未联网")
+            // 离线且本地摘要不匹配：无法验证，提示需要联网
+            // （服务端重置过密码的情况，必须联网才能拿到新密码）
+            return@withContext AuthResponse(
+                ok = false,
+                message = if (localHash.isNotBlank()) {
+                    "密码错误。若密码已被管理员重置，请联网后再试"
+                } else {
+                    "请先联网完成首次登录"
+                }
+            )
         }
 
         try {
@@ -270,15 +279,34 @@ object AuthManager {
     }
 
     /**
-     * 退出登录：清除 token 与本地 hash。
+     * 退出登录。
+     *
+     * 只清除服务端 token（会话失效），**保留本地密码摘要**——
+     * 否则用户退出后就再也回不来了（摘要没了就没法校验密码）。
+     * 保留摘要是安全的：它只是摘要，泄露了也无法反推明文。
      */
     fun logout(context: Context) {
+        account = AuthAccount()
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .remove("token")
+            .remove("user_id")
+            .remove("role")
+            .remove("permissions")
+            .remove("must_change")
+            .apply()
+        Log.i(TAG, "已退出登录，保留本地密码摘要用于重新解锁")
+    }
+
+    /**
+     * 彻底清除本地账号信息（换设备或忘记密码时用）。
+     */
+    fun clearAccount(context: Context) {
         account = AuthAccount()
         localHash = ""
         hasLocalLogin = false
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .clear()
             .apply()
-        Log.i(TAG, "已退出登录")
+        Log.i(TAG, "已彻底清除本地账号")
     }
 }

@@ -149,10 +149,13 @@ fun HelpScreen(onBack: () -> Unit) {
 
             item {
                 HelpCard("五、提醒与闹钟") {
-                    Text("两种提醒，都在这一页：", style = MaterialTheme.typography.bodyMedium)
+                    Text("提醒只有一种，跟着排班走：", style = MaterialTheme.typography.bodyMedium)
                     Spacer(Modifier.height(6.dp))
-                    Bullet("按排班自动提醒：按班次时间自动通知，可设提前分钟数")
-                    Bullet("我的闹钟：自己加的一次性提醒，到点响过后 1 小时自动删除")
+                    Bullet("上班前响铃：到点会播放铃声并发出通知")
+                    Bullet("下班不提醒：只在上班前提醒一次，班中与下班都不打扰")
+                    Bullet("提前量：可设提前多少分钟通知，默认 60 分钟")
+                    Bullet("只提醒上班班次：休息日不打扰；检修属于上班班次，会提醒")
+                    Bullet("通知栏常驻提醒：在通知栏显示「下次提醒」，息屏也能准点响")
                     Spacer(Modifier.height(10.dp))
                     Text(
                         "关于常驻后台",
@@ -188,9 +191,23 @@ fun HelpScreen(onBack: () -> Unit) {
                         style = MaterialTheme.typography.bodyMedium
                     )
                     Spacer(Modifier.height(6.dp))
-                    Bullet("随时可在「设置 → 我的信息 → 修改」里改")
-                    Bullet("职位列表由值班长在服务端统一设置，应用自动获取")
+                    Bullet("随时可在「设置 → 我的信息」里改名称、改密码、退出登录")
+                    Bullet("职位由管理员在服务端维护，应用自动获取")
                     Bullet("换场站时点「设置 → 数据与隐私 → 清除所有本地数据」即可重新开始")
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        "忘记密码怎么办",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Medium
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        "本应用不保存明文密码，忘记后无法自行找回。" +
+                                "请联系管理员在服务端重置你的密码，拿到临时密码后重新登录，" +
+                                "登录后请尽快改成自己的密码。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
 

@@ -68,22 +68,24 @@ fun SettingsScreen(
     onBack: () -> Unit,
     onEditProfile: () -> Unit = {},
     onEditCycle: (Cycle?) -> Unit = {},
+    /** 进入班次时间编辑页（三级） */
+    onEditShift: (com.shiftkeeper.app.core.ShiftType) -> Unit = {},
     /** 是否已设置密码 */
     hasPassword: Boolean = false,
     /** 当前职位名 */
     positionName: String = "",
     onChangePassword: () -> Unit = {},
     onLogout: () -> Unit = {},
-    onOpenBackgroundGuide: () -> Unit = {}
+    onOpenBackgroundGuide: () -> Unit = {},
+    /** 进入操作说明页（三级） */
+    onOpenHelp: () -> Unit = {}
 ) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
 
-    var showHelp by remember { mutableStateOf(false) }
     var showUpdateDialog by remember { mutableStateOf(false) }
     var showClearDialog by remember { mutableStateOf(false) }
     var showResetDialog by remember { mutableStateOf(false) }
-    var showCustomAlarmDialog by remember { mutableStateOf(false) }
     var showBackgroundTip by remember { mutableStateOf(false) }
     var pendingRelease by remember { mutableStateOf<GiteeClient.ReleaseInfo?>(null) }
     var checking by remember { mutableStateOf(false) }
@@ -97,13 +99,6 @@ fun SettingsScreen(
         val updated = store.config.value
         AlarmScheduler.rescheduleAll(context, updated)
         ReminderStatus.refreshForeground(context, updated)
-    }
-
-    // 操作说明是子页面
-    if (showHelp) {
-        BackHandler { showHelp = false }
-        HelpScreen(onBack = { showHelp = false })
-        return
     }
 
     Scaffold(
@@ -176,27 +171,13 @@ fun SettingsScreen(
                     }
                     logger.log("Shift", "应用倒班预设：${preset.name}")
                 },
-                onUpdateShift = { updated: ShiftType ->
-                    applyConfig { cfg ->
-                        cfg.copy(
-                            shiftTypes = cfg.shiftTypes.map {
-                                if (it.id == updated.id) updated else it
-                            }
-                        )
-                    }
-                }
+                onEditShift = onEditShift
             )
 
             // ===== 提醒（班次提醒 + 我的闹钟）=====
             ReminderSection(
                 config = config,
                 onAlarmConfigChange = { updated -> applyConfig { updated } },
-                onDeleteCustomAlarm = { id ->
-                    applyConfig { cfg ->
-                        cfg.copy(customAlarms = cfg.customAlarms.filterNot { it.id == id })
-                    }
-                },
-                onAddCustomAlarm = { showCustomAlarmDialog = true },
                 onToggleForegroundNotification = { on ->
                     applyConfig { it.copy(showForegroundNotification = on) }
                 },
@@ -204,7 +185,7 @@ fun SettingsScreen(
             )
 
             // ===== 常驻后台 =====
-            BackgroundGuideSection()
+            BackgroundGuideSection(onOpenDetail = onOpenBackgroundGuide)
 
             // ===== 更新与反馈 =====
             UpdateSection(
@@ -274,7 +255,7 @@ fun SettingsScreen(
 
             // ===== 关于 =====
             AboutSection(
-                onOpenHelp = { showHelp = true },
+                onOpenHelp = onOpenHelp,
                 onReset = { showResetDialog = true }
             )
 
@@ -349,17 +330,6 @@ fun SettingsScreen(
             },
             dismissButton = {
                 TextButton(onClick = { showBackgroundTip = false }) { Text("知道了") }
-            }
-        )
-    }
-
-    if (showCustomAlarmDialog) {
-        CustomAlarmDialog(
-            onDismiss = { showCustomAlarmDialog = false },
-            onCreate = { alarm ->
-                showCustomAlarmDialog = false
-                applyConfig { cfg -> cfg.copy(customAlarms = cfg.customAlarms + alarm) }
-                logger.log("Alarm", "创建自定义闹钟 ${alarm.triggerAt} ${alarm.label}")
             }
         )
     }

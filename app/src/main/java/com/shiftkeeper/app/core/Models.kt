@@ -117,8 +117,13 @@ data class AppConfig(
     val privacyAccepted: Boolean = false,
     /** 用户身份：称呼与职位 */
     val profile: UserProfile = UserProfile(),
-    /** 职位列表（服务端下发，本地缓存） */
-    val positions: List<Position> = emptyList(),
+    /**
+     * 职位列表。
+     *
+     * 默认只有「管理员」——其余职位（值班长等）全部由服务端下发。
+     * 客户端不内置其他职位，避免与服务端定义不一致。
+     */
+    val positions: List<Position> = DEFAULT_POSITIONS,
     /** 已同步的服务端配置版本 */
     val remoteVersion: Long = 0,
     /** 是否已完成首次信息采集（称呼） */
@@ -170,6 +175,16 @@ object BuiltInConfig {
     const val AD_SLOT_BANNER = "106550320"
     const val AD_SLOT_REWARD = "106550321"
 }
+
+/**
+ * 客户端内置的职位。
+ *
+ * **只有管理员一个**。值班长等其他职位由服务端下发并维护，
+ * 客户端不硬编码，避免与服务端定义不一致。
+ */
+val DEFAULT_POSITIONS: List<Position> = listOf(
+    Position(id = "admin", name = "管理员", order = 1, enabled = true)
+)
 
 /**
  * 内置班次类型。

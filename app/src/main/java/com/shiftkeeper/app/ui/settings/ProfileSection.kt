@@ -1,6 +1,10 @@
 package com.shiftkeeper.app.ui.settings
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -55,21 +59,29 @@ fun ProfileSection(
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                Text(
-                    if (hasPassword) "已设置密码" else "未设置密码",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (hasPassword) MaterialTheme.colorScheme.onSurfaceVariant
-                    else MaterialTheme.colorScheme.error
+            }
+            // 修改名称（铅笔图标）
+            IconButton(onClick = onEdit) {
+                Icon(
+                    Icons.Filled.Edit,
+                    contentDescription = "修改名称",
+                    tint = MaterialTheme.colorScheme.primary
                 )
             }
-            OutlinedButton(onClick = onEdit) { Text("修改") }
         }
 
-        Spacer(Modifier.height(8.dp))
-        Row {
+        Spacer(Modifier.height(6.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
             OutlinedButton(onClick = onChangePassword) { Text("修改密码") }
             Spacer(Modifier.width(8.dp))
             OutlinedButton(onClick = onLogout) { Text("退出登录") }
+            Spacer(Modifier.width(8.dp))
+            Text(
+                if (hasPassword) "已设置密码" else "未设置密码",
+                style = MaterialTheme.typography.labelSmall,
+                color = if (hasPassword) MaterialTheme.colorScheme.onSurfaceVariant
+                else MaterialTheme.colorScheme.error
+            )
         }
     }
 }

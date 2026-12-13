@@ -54,7 +54,7 @@ fun UpdateSection(
                     style = MaterialTheme.typography.bodyLarge
                 )
                 Text(
-                    "已开启，每天检查一次；发现新版本会在当天首次打开时提示",
+                    "每日检查一次，发现更新自动提醒",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

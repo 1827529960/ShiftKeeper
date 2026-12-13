@@ -34,17 +34,15 @@ import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 
 /**
- * 提醒分区：班次提醒 + 我的闹钟 合二为一。
+ * 提醒分区。
  *
- * 上半部分是「按排班自动提醒」，下半部分是「自己加的闹钟」，
- * 两者在同一个卡片里，用一条分隔线区分。
+ * 只有「按排班自动提醒」——上班前响铃提醒，下班不提醒。
+ * 自定义闹钟已移除（与排班提醒重复）。
  */
 @Composable
 fun ReminderSection(
     config: AppConfig,
     onAlarmConfigChange: (AppConfig) -> Unit,
-    onDeleteCustomAlarm: (String) -> Unit,
-    onAddCustomAlarm: () -> Unit,
     onToggleForegroundNotification: (Boolean) -> Unit,
     onOpenBackgroundGuide: () -> Unit
 ) {
@@ -130,76 +128,11 @@ fun ReminderSection(
             Spacer(Modifier.height(6.dp))
             SettingSwitch(
                 title = "只提醒上班班次",
-                subtitle = "休息与检修不打扰",
+                subtitle = "只提醒上班班次，休息不打扰",
                 checked = config.alarm.onlyWorkShifts
             ) { v ->
                 onAlarmConfigChange(config.copy(alarm = config.alarm.copy(onlyWorkShifts = v)))
             }
         }
-
-        SettingsDivider()
-
-        // ===== 自己加的闹钟 =====
-        Text(
-            "我的闹钟",
-            style = MaterialTheme.typography.bodyMedium,
-            fontWeight = FontWeight.Medium
-        )
-
-        val alarms = config.pendingCustomAlarms
-        if (alarms.isEmpty()) {
-            EmptyHint("还没有闹钟，点下方新建")
-        } else {
-            alarms.forEach { alarm ->
-                CustomAlarmRow(alarm = alarm, onDelete = { onDeleteCustomAlarm(alarm.id) })
-            }
-        }
-
-        Spacer(Modifier.height(8.dp))
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.End
-        ) {
-            OutlinedButton(onClick = onAddCustomAlarm) { Text("新建闹钟") }
-        }
-    }
-}
-
-/**
- * 单条自定义闹钟。
- */
-@Composable
-private fun CustomAlarmRow(
-    alarm: CustomAlarm,
-    onDelete: () -> Unit
-) {
-    val dt = remember(alarm.triggerAt) {
-        try {
-            LocalDateTime.parse(alarm.triggerAt)
-        } catch (e: Exception) {
-            null
-        }
-    }
-    val fmt = remember { DateTimeFormatter.ofPattern("M月d日 HH:mm") }
-
-    Row(
-        Modifier.fillMaxWidth().padding(vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text(
-                dt?.format(fmt) ?: alarm.triggerAt,
-                style = MaterialTheme.typography.bodyLarge,
-                fontWeight = FontWeight.Medium
-            )
-            if (alarm.label.isNotBlank()) {
-                Text(
-                    alarm.label,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
-        TextButton(onClick = onDelete) { Text("删除") }
     }
 }

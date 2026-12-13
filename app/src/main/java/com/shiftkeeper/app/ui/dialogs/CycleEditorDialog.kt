@@ -182,16 +182,6 @@ fun CycleEditorDialog(
                 modifier = Modifier.fillMaxWidth()
             )
 
-            // 周期第一天
-            OutlinedTextField(
-                value = anchorDate,
-                onValueChange = { anchorDate = it },
-                label = { Text("周期第一天（格式 2026-01-01）") },
-                supportingText = { Text("该日期对应周期第 1 天，应用据此推算所有班次") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth()
-            )
-
             // 班次选择
             Column {
                 Text("选择班次", style = MaterialTheme.typography.titleSmall)
