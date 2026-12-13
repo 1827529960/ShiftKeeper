@@ -10,5 +10,6 @@
                 <action android:name="com.shiftkeeper.app.SELFTEST_NOTIFY" />
             </intent-filter>
         </receiver>
+
     </application>
 </manifest>

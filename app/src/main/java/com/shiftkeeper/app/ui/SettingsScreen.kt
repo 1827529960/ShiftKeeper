@@ -55,6 +55,7 @@ import com.shiftkeeper.app.core.BuiltInConfig
 import com.shiftkeeper.app.core.ConfigStore
 import com.shiftkeeper.app.core.Cycle
 import com.shiftkeeper.app.core.GiteeClient
+import com.shiftkeeper.app.core.MailFeedback
 import com.shiftkeeper.app.core.ScheduleEngine
 import com.shiftkeeper.app.core.VersionSpec
 import kotlinx.coroutines.launch
@@ -354,16 +355,6 @@ fun SettingsScreen(
                     )
                     Spacer(Modifier.height(12.dp))
 
-                    OutlinedTextField(
-                        value = config.giteeToken,
-                        onValueChange = { v -> store.update { it.copy(giteeToken = v.trim()) } },
-                        label = { Text("Gitee 私人令牌（选填，仅提交反馈需要）") },
-                        supportingText = { Text("Gitee → 设置 → 私人令牌，勾选 projects 权限") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-
-                    Spacer(Modifier.height(8.dp))
                     SettingSwitch(
                         title = "每日自动检查更新",
                         subtitle = "有更新才通知，没更新不打扰",
@@ -378,7 +369,7 @@ fun SettingsScreen(
                             scope.launch {
                                 val r = GiteeClient.checkUpdate(
                                     BuiltInConfig.GITEE_OWNER, BuiltInConfig.GITEE_REPO,
-                                    config.giteeToken,
+                                    "",
                                     VersionSpec.VERSION_NAME
                                 )
                                 checking = false
@@ -429,7 +420,8 @@ fun SettingsScreen(
                     Text("提交反馈 / 问题", style = MaterialTheme.typography.bodyMedium)
                     Spacer(Modifier.height(6.dp))
                     Text(
-                        "点击提交即可，应用会自动附带最近的运行日志，方便定位问题。",
+                        "点「发邮件反馈」会用你的邮件 App 写好内容，" +
+                                "诊断信息和运行日志都已自动填好，改完直接发就行。",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -437,36 +429,33 @@ fun SettingsScreen(
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(
                             onClick = {
-                                scope.launch {
-                                    submittingFeedback = true
-                                    // 日志自动抓取并附带，无需用户输入
-                                    val body = logger.diagnostics(VersionSpec.VERSION_NAME)
-                                    GiteeClient.submitFeedback(
-                                        BuiltInConfig.GITEE_OWNER, BuiltInConfig.GITEE_REPO,
-                                        config.giteeToken,
-                                        "问题反馈 ${LocalDate.now()}", body
-                                    ).onSuccess {
-                                        statusMessage = "已提交：$it"
-                                        logger.log("Feedback", "反馈提交成功 $it")
-                                    }.onFailure {
-                                        statusMessage = "提交失败：${it.message}"
-                                        logger.log("Feedback", "反馈提交失败 ${it.message}")
-                                    }
-                                    submittingFeedback = false
+                                // 调起邮件客户端，正文已含诊断信息与运行日志
+                                val subject = "倒班助手反馈 v${VersionSpec.VERSION_NAME}"
+                                val body = logger.diagnostics(VersionSpec.VERSION_NAME)
+                                if (MailFeedback.send(context, subject, body)) {
+                                    statusMessage = "已打开邮件，补充描述后发送即可"
+                                    logger.log("Feedback", "已调起邮件客户端")
+                                } else {
+                                    statusMessage = "没找到邮件应用，可改用「复制日志」"
+                                    logger.log("Feedback", "未找到邮件客户端")
                                 }
-                            },
-                            enabled = !submittingFeedback
-                        ) { Text(if (submittingFeedback) "提交中…" else "提交问题反馈") }
+                            }
+                        ) { Text("发邮件反馈") }
 
                         OutlinedButton(onClick = {
-                            val repoUrl =
-                                "https://gitee.com/${BuiltInConfig.GITEE_OWNER}/${BuiltInConfig.GITEE_REPO}"
+                            // 一键复制日志，便于手动粘贴
+                            val text = logger.diagnostics(VersionSpec.VERSION_NAME)
                             runCatching {
-                                context.startActivity(
-                                    Intent(Intent.ACTION_VIEW, Uri.parse(repoUrl))
+                                val cm = context.getSystemService(android.content.ClipboardManager::class.java)
+                                cm.setPrimaryClip(
+                                    android.content.ClipData.newPlainText("日志", text)
                                 )
+                                statusMessage = "日志已复制"
+                                logger.log("Feedback", "日志已复制到剪贴板")
+                            }.onFailure {
+                                statusMessage = "复制失败：${it.message}"
                             }
-                        }) { Text("打开仓库") }
+                        }) { Text("复制日志") }
                     }
                 }
             }

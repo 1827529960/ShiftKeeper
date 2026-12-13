@@ -8,6 +8,7 @@ import org.json.JSONObject
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
+import java.net.URLEncoder
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -131,53 +132,6 @@ object GiteeClient {
             ""
         } catch (e: Exception) {
             ""
-        }
-    }
-
-    /**
-     * 提交反馈到 Gitee 仓库的 feedback 目录。
-     *
-     * 每个反馈生成一个带时间戳的 Markdown 文件，自动附带运行日志。
-     * 需要仓库的 token（settings 页填写）。
-     *
-     * 注：Gitee API 创建 Issue 在部分账号下会返回 404，
-     * 因此改用「提交文件」这一通道，兼容性更好。
-     */
-    suspend fun submitFeedback(
-        owner: String,
-        repo: String,
-        token: String,
-        title: String,
-        body: String
-    ): Result<String> = withContext(Dispatchers.IO) {
-        if (owner.isBlank() || repo.isBlank()) {
-            return@withContext Result.failure(IllegalStateException("未配置 Gitee 仓库"))
-        }
-        if (token.isBlank()) {
-            return@withContext Result.failure(IllegalStateException("未配置 Token，无法自动提交"))
-        }
-        try {
-            val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.CHINA).format(Date())
-            val safeTitle = title.replace(Regex("[^\\p{L}\\p{N}\\-_]"), "_")
-            val path = "feedback/$stamp-$safeTitle.md"
-            val content = "$title\n\n$body\n"
-            val base64 = android.util.Base64.encodeToString(
-                content.toByteArray(Charsets.UTF_8), android.util.Base64.NO_WRAP
-            )
-            val url = "https://gitee.com/api/v5/repos/$owner/$repo/contents/$path"
-            val payload = JSONObject()
-                .put("access_token", token)
-                .put("content", base64)
-                .put("message", title)
-                .toString()
-            val resp = postJson(url, payload, token)
-            val obj = JSONObject(resp)
-            val html = obj.optJSONObject("content")?.optString("html_url")
-                ?: "https://gitee.com/$owner/$repo"
-            Result.success(html)
-        } catch (e: Exception) {
-            Log.w(TAG, "submitFeedback failed", e)
-            Result.failure(e)
         }
     }
 

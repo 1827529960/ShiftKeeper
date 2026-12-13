@@ -36,7 +36,7 @@ class UpdateCheckWorker(
         val result = GiteeClient.checkUpdate(
             owner = BuiltInConfig.GITEE_OWNER,
             repo = BuiltInConfig.GITEE_REPO,
-            token = config.giteeToken,
+            token = "",
             currentVersion = VersionSpec.VERSION_NAME
         )
 
