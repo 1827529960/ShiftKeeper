@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- 仅 debug 构建：注册自测入口，用于验证闹钟通知链路 -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <application>
+    <application
+        android:networkSecurityConfig="@xml/network_security_config_debug">
         <receiver
             android:name=".core.SelfTestReceiver"
             android:exported="true">

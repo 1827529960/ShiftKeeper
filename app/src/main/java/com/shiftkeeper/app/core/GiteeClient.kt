@@ -40,7 +40,12 @@ object GiteeClient {
         val error: String? = null
     )
 
-    /** 静默检查更新：读取仓库最新 Release，与当前 versionName 比较 */
+    /**
+     * 静默检查更新：读取仓库最新 Release，与当前 versionName 比较。
+     *
+     * 策略：先用用户令牌（若已填）→ 失败则用匿名 → 仍失败则用内置兜底令牌。
+     * Gitee 匿名 API 限流较严，会返回 403，内置令牌可绕过。
+     */
     suspend fun checkUpdate(
         owner: String,
         repo: String,
@@ -50,28 +55,46 @@ object GiteeClient {
         if (owner.isBlank() || repo.isBlank()) {
             return@withContext CheckResult(false, null, currentVersion, "未配置 Gitee 仓库")
         }
-        try {
-            val url = "https://gitee.com/api/v5/repos/$owner/$repo/releases/latest"
-            val json = get(url, token)
-            val obj = JSONObject(json)
-            val tag = obj.optString("tag_name", "")
-            val latest = ReleaseInfo(
-                tagName = tag,
-                name = obj.optString("name", tag),
-                body = obj.optString("body", ""),
-                // Gitee 的 Release 接口不返回 html_url，用固定规则拼接
-                htmlUrl = "https://gitee.com/$owner/$repo/releases/tag/$tag",
-                // Gitee 把发布时间放在 assets[].created_at，顶层没有该字段
-                publishedAt = (obj.optString("created_at", "") ?: "").ifBlank { parseAssetTime(obj) },
-                // 找出 APK 附件的下载地址
-                apkUrl = findApkUrl(obj)
-            )
-            val hasUpdate = compareVersion(tag, currentVersion) > 0
-            CheckResult(hasUpdate, latest, currentVersion, null)
-        } catch (e: Exception) {
-            Log.w(TAG, "checkUpdate failed", e)
-            CheckResult(false, null, currentVersion, e.message ?: "网络异常")
+        val url = "https://gitee.com/api/v5/repos/$owner/$repo/releases/latest"
+
+        // 按优先级尝试各凭据：用户令牌 → 匿名 → 内置兜底令牌
+        val attempts = buildList {
+            if (token.isNotBlank()) add(token)
+            add("")
+            if (BuiltInConfig.GITEE_FALLBACK_TOKEN.isNotBlank()) {
+                add(BuiltInConfig.GITEE_FALLBACK_TOKEN)
+            }
         }
+
+        var lastError: String? = null
+        for (t in attempts) {
+            try {
+                val obj = JSONObject(get(url, t))
+                val latest = obj.toReleaseInfo(owner, repo)
+                val hasUpdate = compareVersion(latest.tagName, currentVersion) > 0
+                return@withContext CheckResult(hasUpdate, latest, currentVersion, null)
+            } catch (e: Exception) {
+                lastError = e.message ?: "网络异常"
+                Log.w(TAG, "checkUpdate 用 ${if (t.isBlank()) "匿名" else "令牌"} 请求失败，尝试下一种", e)
+            }
+        }
+        CheckResult(false, null, currentVersion, lastError ?: "检查失败")
+    }
+
+    /** 从 Release 的 JSON 中提取信息 */
+    private fun JSONObject.toReleaseInfo(owner: String, repo: String): ReleaseInfo {
+        val tag = optString("tag_name", "") ?: ""
+        return ReleaseInfo(
+            tagName = tag,
+            name = optString("name", tag) ?: tag,
+            body = optString("body", "") ?: "",
+            // Gitee 的 Release 接口不返回 html_url，用固定规则拼接
+            htmlUrl = "https://gitee.com/$owner/$repo/releases/tag/$tag",
+            // Gitee 把发布时间放在 assets[].created_at，顶层没有该字段
+            publishedAt = (optString("created_at", "") ?: "").ifBlank { parseAssetTime(this) },
+            // 找出 APK 附件的下载地址
+            apkUrl = findApkUrl(this)
+        )
     }
 
     /**

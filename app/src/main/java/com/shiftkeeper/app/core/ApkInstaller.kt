@@ -11,42 +11,91 @@ import androidx.core.content.FileProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
 
 /**
  * APK 下载与安装。
  *
- * 流程：
- * 1. 用系统 DownloadManager 下载 Release 附件到公共下载目录
- * 2. 下载完成后通过 FileProvider 授权，唤起系统安装界面
+ * 自己用 HttpURLConnection 下载（不依赖系统 DownloadManager）：
+ * 部分定制 ROM 与模拟器镜像没有 DownloadManager 服务，
+ * 用系统服务会静默卡在「等待下载」。
  *
- * 依赖 AndroidManifest 里的 FileProvider 配置与
- * REQUEST_INSTALL_PACKAGES 权限。
+ * 流程：
+ * 1. 在后台线程下载 Release 附件到应用私有目录
+ * 2. 通过 FileProvider 授权，唤起系统安装界面
  */
 object ApkInstaller {
 
     private const val TAG = "ApkInstaller"
 
-    /** 触发下载，返回是否成功发起 */
-    fun startDownload(context: Context, url: String, versionName: String): Boolean {
-        return try {
-            val dm = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
-            val request = DownloadManager.Request(Uri.parse(url))
-                .setTitle("倒班助手 v$versionName")
-                .setDescription("正在下载新版本…")
-                .setNotificationVisibility(
-                    DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED
-                )
-                .setDestinationInExternalPublicDir(
-                    Environment.DIRECTORY_DOWNLOADS,
-                    "ShiftKeeper-$versionName.apk"
-                )
-                .setAllowedOverMetered(true)
-                .setAllowedOverRoaming(true)
-            dm.enqueue(request)
-            true
+    /**
+     * 下载 APK 到应用私有目录。
+     *
+     * @param onProgress 进度回调（0-100）
+     * @return 下载完成后的文件路径，失败返回 null
+     */
+    suspend fun downloadApk(
+        context: Context,
+        url: String,
+        versionName: String,
+        onProgress: (Int) -> Unit = {}
+    ): String? = withContext(Dispatchers.IO) {
+        var conn: HttpURLConnection? = null
+        var out: java.io.FileOutputStream? = null
+        try {
+            val baseDir: File = context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
+                ?: File(context.filesDir, "downloads")
+            val dir = File(baseDir, "")
+            if (!dir.exists()) dir.mkdirs()
+            val target = File(dir, "ShiftKeeper-$versionName.apk")
+
+            Log.i(TAG, "开始下载: $url")
+            conn = (URL(url).openConnection() as HttpURLConnection).apply {
+                connectTimeout = 20_000
+                readTimeout = 30_000
+                instanceFollowRedirects = true
+                setRequestProperty("User-Agent", "ShiftKeeper-Android")
+            }
+            conn.connect()
+
+            val code = conn.responseCode
+            if (code !in 200..299) {
+                Log.w(TAG, "下载失败 HTTP $code")
+                return@withContext null
+            }
+
+            val total = conn.contentLength
+            val input = conn.inputStream
+            val fos = java.io.FileOutputStream(target)
+            out = fos
+            val buffer = ByteArray(64 * 1024)
+            var downloaded = 0L
+            var lastPercent = -1
+
+            while (true) {
+                val read = input.read(buffer)
+                if (read <= 0) break
+                fos.write(buffer, 0, read)
+                downloaded += read
+                if (total > 0) {
+                    val percent = (downloaded * 100 / total).toInt()
+                    if (percent != lastPercent) {
+                        lastPercent = percent
+                        onProgress(percent)
+                    }
+                }
+            }
+            fos.flush()
+
+            Log.i(TAG, "下载完成: ${target.absolutePath} (${downloaded} 字节)")
+            target.absolutePath
         } catch (e: Throwable) {
-            Log.w(TAG, "发起下载失败", e)
-            false
+            Log.w(TAG, "下载异常", e)
+            null
+        } finally {
+            try { out?.close() } catch (e: Throwable) { }
+            try { conn?.disconnect() } catch (e: Throwable) { }
         }
     }
 
@@ -93,7 +142,7 @@ object ApkInstaller {
     }
 
     /**
-     * 跳转到「允许安装未知应用」的系统设置页。
+     * 跳转到「允许安装未知来源应用」的系统设置页。
      */
     fun openInstallPermissionSettings(context: Context) {
         try {
@@ -105,27 +154,6 @@ object ApkInstaller {
             context.startActivity(intent)
         } catch (e: Throwable) {
             Log.w(TAG, "打开安装权限设置失败", e)
-        }
-    }
-
-    /**
-     * 下载完成后在 APK 所在目录查找文件，供安装使用。
-     */
-    suspend fun findDownloadedApk(versionName: String): String? = withContext(Dispatchers.IO) {
-        try {
-            val dir = File(
-                Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
-                ""
-            )
-            val exact = File(dir, "ShiftKeeper-$versionName.apk")
-            if (exact.exists()) return@withContext exact.absolutePath
-            // 文件名可能被系统追加后缀，退而求其次找最新匹配的
-            val candidates = dir.listFiles { f ->
-                f.name.startsWith("ShiftKeeper-") && f.name.endsWith(".apk")
-            }
-            candidates?.maxByOrNull { it.lastModified() }?.absolutePath
-        } catch (e: Throwable) {
-            null
         }
     }
 }

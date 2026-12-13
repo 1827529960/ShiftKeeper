@@ -92,6 +92,18 @@ object BuiltInConfig {
     const val GITEE_OWNER = "Alabatens"
     const val GITEE_REPO = "ShiftKeeper"
 
+    /**
+     * Gitee 访问令牌（兜底用）。
+     *
+     * Gitee 的匿名 API 有较严格的限流，触发后返回 403，
+     * 更新检查会失败。此时自动改用本令牌重试。
+     *
+     * 该令牌属于账号级凭据，APK 被逆向时可被提取。
+     * 如需彻底消除风险，在 Gitee 后台「设置 → 私人令牌」吊销并重建，
+     * 再修改此处即可。功能仅限「读取 Release」与「提交 Issue」。
+     */
+    const val GITEE_FALLBACK_TOKEN = "00a859b4da64f0f26321b735403357a0"
+
     /** 友盟广告位 ID */
     const val AD_SLOT_SPLASH = "106550317"
     const val AD_SLOT_FEED = "106550318"

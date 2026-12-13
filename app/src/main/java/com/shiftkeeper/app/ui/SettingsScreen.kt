@@ -76,6 +76,8 @@ fun SettingsScreen(
     var showHelp by remember { mutableStateOf(false) }
     var showUpdateDialog by remember { mutableStateOf(false) }
     var pendingRelease by remember { mutableStateOf<GiteeClient.ReleaseInfo?>(null) }
+    var downloading by remember { mutableStateOf(false) }
+    var downloadProgress by remember { mutableStateOf(0) }
     var feedbackText by remember { mutableStateOf("") }
     var statusMessage by remember { mutableStateOf("") }
     var checking by remember { mutableStateOf(false) }
@@ -319,6 +321,21 @@ fun SettingsScreen(
                         )
                     }
 
+                    // 下载进度
+                    if (downloading) {
+                        Spacer(Modifier.height(8.dp))
+                        androidx.compose.material3.LinearProgressIndicator(
+                            progress = { downloadProgress / 100f },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            "已下载 $downloadProgress%",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+
                     Spacer(Modifier.height(16.dp))
                     Divider()
                     Spacer(Modifier.height(16.dp))
@@ -467,13 +484,30 @@ fun SettingsScreen(
                 if (release.apkUrl.isNotBlank()) {
                     Button(onClick = {
                         showUpdateDialog = false
+                        downloading = true
+                        downloadProgress = 0
                         statusMessage = "正在下载新版本…"
                         logger.log("Update", "开始下载 ${release.tagName}")
-                        val started = ApkInstaller.startDownload(
-                            context, release.apkUrl, release.tagName
-                        )
-                        if (!started) {
-                            statusMessage = "下载失败，请检查网络后重试"
+                        scope.launch {
+                            val path = ApkInstaller.downloadApk(
+                                context = context,
+                                url = release.apkUrl,
+                                versionName = release.tagName
+                            ) { pct -> downloadProgress = pct }
+                            downloading = false
+                            if (path == null) {
+                                statusMessage = "下载失败，请检查网络后重试"
+                                logger.log("Update", "下载失败")
+                            } else {
+                                statusMessage = "下载完成，正在打开安装界面…"
+                                logger.log("Update", "下载完成 $path")
+                                // 没有安装权限时引导用户去设置里开启
+                                if (!ApkInstaller.canInstallPackages(context)) {
+                                    ApkInstaller.openInstallPermissionSettings(context)
+                                } else {
+                                    ApkInstaller.installFrom(context, path)
+                                }
+                            }
                         }
                     }) { Text("下载并安装") }
                 } else {
