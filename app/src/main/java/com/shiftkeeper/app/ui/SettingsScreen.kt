@@ -75,10 +75,11 @@ fun SettingsScreen(
     var showResetDialog by remember { mutableStateOf(false) }
     var showHelp by remember { mutableStateOf(false) }
     var showUpdateDialog by remember { mutableStateOf(false) }
+    var showCustomAlarmDialog by remember { mutableStateOf(false) }
+    var submittingFeedback by remember { mutableStateOf(false) }
     var pendingRelease by remember { mutableStateOf<GiteeClient.ReleaseInfo?>(null) }
     var downloading by remember { mutableStateOf(false) }
     var downloadProgress by remember { mutableStateOf(0) }
-    var feedbackText by remember { mutableStateOf("") }
     var statusMessage by remember { mutableStateOf("") }
     var checking by remember { mutableStateOf(false) }
 
@@ -127,6 +128,15 @@ fun SettingsScreen(
             SectionTitle("排班周期")
             Card {
                 Column(Modifier.padding(vertical = 8.dp)) {
+                    if (config.cycles.isEmpty()) {
+                        Text(
+                            "还没有周期。点下方按钮创建自己的排班周期，" +
+                                    "设定天数与班次后命名保存即可。",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                        )
+                    }
                     config.cycles.forEach { cycle ->
                         Row(
                             Modifier
@@ -134,7 +144,7 @@ fun SettingsScreen(
                                 .clickable {
                                     applyConfig { it.copy(cycleId = cycle.id) }
                                 }
-                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                                .padding(start = 16.dp, top = 12.dp, bottom = 12.dp, end = 4.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             RadioButton(
@@ -151,13 +161,23 @@ fun SettingsScreen(
                                     FontWeight.Medium else FontWeight.Normal,
                                 modifier = Modifier.weight(1f)
                             )
+                            TextButton(onClick = {
+                                applyConfig { cfg ->
+                                    val rest = cfg.cycles.filterNot { it.id == cycle.id }
+                                    cfg.copy(
+                                        cycles = rest,
+                                        cycleId = if (cfg.cycleId == cycle.id)
+                                            rest.firstOrNull()?.id ?: "" else cfg.cycleId
+                                    )
+                                }
+                            }) { Text("删除") }
                         }
                     }
                     Divider(Modifier.padding(horizontal = 16.dp))
                     TextButton(
                         onClick = { showCycleEditor = true },
                         modifier = Modifier.padding(horizontal = 8.dp)
-                    ) { Text("自定义周期…") }
+                    ) { Text("新建周期…") }
                 }
             }
 
@@ -257,6 +277,72 @@ fun SettingsScreen(
                 }
             }
 
+            // 自定义闹钟：手动创建，可删除，响过 1 小时自动清除
+            SectionTitle("我的闹钟")
+            Card {
+                Column(Modifier.padding(16.dp)) {
+                    Text(
+                        "到点会发送一条通知，响过 1 小时后自动删除。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(Modifier.height(8.dp))
+
+                    val alarms = config.pendingCustomAlarms
+                    if (alarms.isEmpty()) {
+                        Text(
+                            "暂无闹钟",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    } else {
+                        alarms.forEach { alarm ->
+                            val dt = try {
+                                java.time.LocalDateTime.parse(alarm.triggerAt)
+                            } catch (e: Exception) {
+                                null
+                            }
+                            Row(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        dt?.let {
+                                            String.format(
+                                                "%d月%d日 %02d:%02d",
+                                                it.monthValue, it.dayOfMonth, it.hour, it.minute
+                                            )
+                                        } ?: alarm.triggerAt,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                    if (alarm.label.isNotBlank()) {
+                                        Text(
+                                            alarm.label,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                                TextButton(onClick = {
+                                    applyConfig { cfg ->
+                                        cfg.copy(
+                                            customAlarms = cfg.customAlarms.filterNot { it.id == alarm.id }
+                                        )
+                                    }
+                                }) { Text("删除") }
+                            }
+                        }
+                    }
+
+                    Spacer(Modifier.height(8.dp))
+                    Button(onClick = { showCustomAlarmDialog = true }) { Text("新建闹钟") }
+                }
+            }
+
             SectionTitle("更新与反馈")
             Card {
                 Column(Modifier.padding(16.dp)) {
@@ -272,7 +358,7 @@ fun SettingsScreen(
                         value = config.giteeToken,
                         onValueChange = { v -> store.update { it.copy(giteeToken = v.trim()) } },
                         label = { Text("Gitee 私人令牌（选填，仅提交反馈需要）") },
-                        supportingText = { Text("Gitee → 设置 → 私人令牌，勾选 projects 与 issues 权限") },
+                        supportingText = { Text("Gitee → 设置 → 私人令牌，勾选 projects 权限") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -342,43 +428,35 @@ fun SettingsScreen(
 
                     Text("提交反馈 / 问题", style = MaterialTheme.typography.bodyMedium)
                     Spacer(Modifier.height(6.dp))
-                    OutlinedTextField(
-                        value = feedbackText,
-                        onValueChange = { feedbackText = it },
-                        label = { Text("描述你遇到的问题或建议") },
-                        minLines = 3,
-                        modifier = Modifier.fillMaxWidth()
+                    Text(
+                        "点击提交即可，应用会自动附带最近的运行日志，方便定位问题。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Spacer(Modifier.height(8.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(
                             onClick = {
-                                if (feedbackText.isBlank()) {
-                                    statusMessage = "请先填写反馈内容"
-                                    return@Button
-                                }
                                 scope.launch {
-                                    val body = buildString {
-                                        appendLine(feedbackText)
-                                        appendLine()
-                                        append(logger.diagnostics(VersionSpec.VERSION_NAME))
-                                    }
-                                    GiteeClient.submitIssue(
+                                    submittingFeedback = true
+                                    // 日志自动抓取并附带，无需用户输入
+                                    val body = logger.diagnostics(VersionSpec.VERSION_NAME)
+                                    GiteeClient.submitFeedback(
                                         BuiltInConfig.GITEE_OWNER, BuiltInConfig.GITEE_REPO,
                                         config.giteeToken,
-                                        "[反馈] ${LocalDate.now()}", body
+                                        "问题反馈 ${LocalDate.now()}", body
                                     ).onSuccess {
                                         statusMessage = "已提交：$it"
-                                        feedbackText = ""
                                         logger.log("Feedback", "反馈提交成功 $it")
                                     }.onFailure {
                                         statusMessage = "提交失败：${it.message}"
                                         logger.log("Feedback", "反馈提交失败 ${it.message}")
                                     }
+                                    submittingFeedback = false
                                 }
                             },
-                            enabled = feedbackText.isNotBlank()
-                        ) { Text("提交到 Gitee Issue") }
+                            enabled = !submittingFeedback
+                        ) { Text(if (submittingFeedback) "提交中…" else "提交问题反馈") }
 
                         OutlinedButton(onClick = {
                             val repoUrl =
@@ -405,7 +483,7 @@ fun SettingsScreen(
                     Spacer(Modifier.height(12.dp))
                     SettingSwitch(
                         title = "个性化推荐",
-                        subtitle = "关闭后广告不再使用设备标识符，只展示通用广告",
+                        subtitle = "关闭后不再使用设备标识符",
                         checked = config.personalizedAds
                     ) { v ->
                         store.update { it.copy(personalizedAds = v) }
@@ -447,6 +525,17 @@ fun SettingsScreen(
             onSaved = {
                 showCycleEditor = false
                 AlarmScheduler.rescheduleAll(context, store.config.value)
+            }
+        )
+    }
+
+    if (showCustomAlarmDialog) {
+        CustomAlarmDialog(
+            onDismiss = { showCustomAlarmDialog = false },
+            onCreate = { alarm ->
+                showCustomAlarmDialog = false
+                applyConfig { cfg -> cfg.copy(customAlarms = cfg.customAlarms + alarm) }
+                logger.log("Alarm", "创建自定义闹钟 ${alarm.triggerAt} ${alarm.label}")
             }
         )
     }

@@ -218,6 +218,33 @@ fun HomeScreen(config: AppConfig, modifier: Modifier = Modifier) {
             CycleBanner(config)
         }
 
+        // 还没有周期时，引导用户先去创建一个
+        if (config.cycles.isEmpty()) {
+            item {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = androidx.compose.material3.CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.primaryContainer
+                    )
+                ) {
+                    Column(Modifier.padding(16.dp)) {
+                        Text(
+                            "还没有排班周期",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            "到「设置 → 排班周期 → 新建周期」，设定周期天数与每天的班次，" +
+                                    "命名保存后这里就会显示你的排班日历。",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+        }
+
         item {
             TodayCard(todayShift, onDuty, now)
         }
@@ -238,11 +265,10 @@ fun HomeScreen(config: AppConfig, modifier: Modifier = Modifier) {
             ShiftLegend(Modifier.padding(top = 4.dp))
         }
 
-        // 按自然月分组的排班日历
+        // 排班日历（左右滑动切换月份）
         item {
             CalendarView(
                 config = config,
-                months = 3,
                 modifier = Modifier.padding(top = 4.dp)
             )
         }

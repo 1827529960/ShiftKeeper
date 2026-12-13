@@ -135,10 +135,15 @@ object GiteeClient {
     }
 
     /**
-     * 提交反馈到 Gitee Issue。
-     * 需要仓库的 token（settings 页填写）。成功返回 Issue 链接。
+     * 提交反馈到 Gitee 仓库的 feedback 目录。
+     *
+     * 每个反馈生成一个带时间戳的 Markdown 文件，自动附带运行日志。
+     * 需要仓库的 token（settings 页填写）。
+     *
+     * 注：Gitee API 创建 Issue 在部分账号下会返回 404，
+     * 因此改用「提交文件」这一通道，兼容性更好。
      */
-    suspend fun submitIssue(
+    suspend fun submitFeedback(
         owner: String,
         repo: String,
         token: String,
@@ -152,18 +157,26 @@ object GiteeClient {
             return@withContext Result.failure(IllegalStateException("未配置 Token，无法自动提交"))
         }
         try {
-            val url = "https://gitee.com/api/v5/repos/$owner/$repo/issues"
+            val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.CHINA).format(Date())
+            val safeTitle = title.replace(Regex("[^\\p{L}\\p{N}\\-_]"), "_")
+            val path = "feedback/$stamp-$safeTitle.md"
+            val content = "$title\n\n$body\n"
+            val base64 = android.util.Base64.encodeToString(
+                content.toByteArray(Charsets.UTF_8), android.util.Base64.NO_WRAP
+            )
+            val url = "https://gitee.com/api/v5/repos/$owner/$repo/contents/$path"
             val payload = JSONObject()
                 .put("access_token", token)
-                .put("title", title)
-                .put("body", body)
+                .put("content", base64)
+                .put("message", title)
                 .toString()
             val resp = postJson(url, payload, token)
             val obj = JSONObject(resp)
-            val html = obj.optString("html_url", "https://gitee.com/$owner/$repo/issues")
+            val html = obj.optJSONObject("content")?.optString("html_url")
+                ?: "https://gitee.com/$owner/$repo"
             Result.success(html)
         } catch (e: Exception) {
-            Log.w(TAG, "submitIssue failed", e)
+            Log.w(TAG, "submitFeedback failed", e)
             Result.failure(e)
         }
     }
@@ -254,7 +267,13 @@ object GiteeClient {
 class AppLogger(private val context: Context) {
 
     private val logDir: File get() = java.io.File(context.filesDir, "logs").apply { mkdirs() }
-    private val current: File get() = java.io.File(logDir, "app.log")
+
+    /** 当前日期（yyyy-MM-dd），用于按天分文件 */
+    private fun today(): String =
+        SimpleDateFormat("yyyy-MM-dd", Locale.CHINA).format(Date())
+
+    /** 当前写入的日志文件 */
+    private val current: File get() = java.io.File(logDir, "app-${today()}.log")
 
     fun log(tag: String, message: String) {
         try {
@@ -262,25 +281,68 @@ class AppLogger(private val context: Context) {
             current.appendText("[$ts] $tag: $message\n")
             // 限制单文件大小，避免无限增长
             if (current.length() > 512 * 1024) {
-                val old = java.io.File(logDir, "app.old.log")
+                val old = java.io.File(logDir, "app-${today()}.old.log")
                 old.delete()
                 current.renameTo(old)
+            }
+            // 每次写入都顺手清理过期日志（成本很低，文件数很少）
+            purgeExpired()
+        } catch (e: Exception) {
+        }
+    }
+
+    /**
+     * 清理超过保留期的日志文件。
+     *
+     * 保留期 [RETENTION_DAYS] 天，按文件名中的日期判断。
+     */
+    fun purgeExpired() {
+        try {
+            // 保留今天在内的最近 RETENTION_DAYS 天：今天、昨天、前天
+            val cutoff = java.time.LocalDate.now()
+                .minusDays((RETENTION_DAYS - 1).toLong())
+            logDir.listFiles { f ->
+                f.name.startsWith("app-") && f.name.endsWith(".log")
+            }?.forEach { f ->
+                val datePart = f.name.removePrefix("app-").removeSuffix(".log")
+                // 处理 app-2026-12-13.old.log 这种轮转出来的名字
+                val dateStr = datePart.removeSuffix(".old")
+                try {
+                    val d = java.time.LocalDate.parse(dateStr)
+                    if (d.isBefore(cutoff)) f.delete()
+                } catch (e: Exception) {
+                    // 文件名不是日期格式，保留
+                }
             }
         } catch (e: Exception) {
         }
     }
 
-    /** 导出最近日志尾部，用于反馈正文 */
+    /**
+     * 导出最近日志尾部，用于反馈正文。
+     * 会把保留期内的所有日志文件按时间顺序拼接。
+     */
     fun tail(lines: Int = 200): String {
         return try {
-            if (!current.exists()) return "（无日志）"
-            current.readLines().takeLast(lines).joinToString("\n")
+            val files = logDir.listFiles { f ->
+                f.name.startsWith("app-") && f.name.endsWith(".log")
+            }?.sortedBy { it.name } ?: return "（无日志）"
+
+            val all = ArrayList<String>()
+            files.forEach { f ->
+                try {
+                    all.addAll(f.readLines())
+                } catch (e: Exception) {
+                }
+            }
+            if (all.isEmpty()) "（无日志）"
+            else all.takeLast(lines).joinToString("\n")
         } catch (e: Exception) {
             "（读取日志失败：${e.message}）"
         }
     }
 
-    /** 收集诊断信息，用于反馈 */
+    /** 收集诊断信息（设备信息 + 自动抓取的日志），用于反馈提交 */
     fun diagnostics(appVersion: String): String {
         val ts = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.CHINA).format(Date())
         return buildString {
@@ -291,9 +353,9 @@ class AppLogger(private val context: Context) {
             appendLine("- 系统：Android ${android.os.Build.VERSION.RELEASE} (API ${android.os.Build.VERSION.SDK_INT})")
             appendLine("- 采集时间：$ts")
             appendLine()
-            appendLine("### 最近日志")
+            appendLine("### 运行日志（自动抓取，保留 $RETENTION_DAYS 天）")
             appendLine("```")
-            appendLine(tail())
+            appendLine(tail(MAX_UPLOAD_LINES))
             appendLine("```")
         }
     }
@@ -303,5 +365,13 @@ class AppLogger(private val context: Context) {
             logDir.listFiles()?.forEach { it.delete() }
         } catch (e: Exception) {
         }
+    }
+
+    companion object {
+        /** 日志保留天数 */
+        const val RETENTION_DAYS = 3
+
+        /** 反馈时附带的日志最大行数 */
+        const val MAX_UPLOAD_LINES = 500
     }
 }

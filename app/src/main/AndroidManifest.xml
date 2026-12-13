@@ -45,6 +45,16 @@
             android:name=".core.ShiftAlarmReceiver"
             android:exported="false" />
 
+        <!-- 自定义闹钟到点 -->
+        <receiver
+            android:name=".core.CustomAlarmReceiver"
+            android:exported="false" />
+
+        <!-- 自定义闹钟响过 1 小时后自动清除 -->
+        <receiver
+            android:name=".core.CustomAlarmCleanupReceiver"
+            android:exported="false" />
+
         <!-- 开机后重新排定闹钟 -->
         <receiver
             android:name=".core.BootReceiver"

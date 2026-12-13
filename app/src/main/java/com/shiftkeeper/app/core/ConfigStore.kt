@@ -28,7 +28,7 @@ class ConfigStore(private val context: Context) {
     val config: StateFlow<AppConfig> = _config.asStateFlow()
 
     init {
-        _config.value = load()
+        _config.value = migrate(load())
     }
 
     private fun load(): AppConfig = try {
@@ -40,6 +40,32 @@ class ConfigStore(private val context: Context) {
     } catch (e: Exception) {
         // 配置损坏时回退到默认，不让 App 起不来
         AppConfig()
+    }
+
+    /**
+     * 版本迁移：清理旧版本遗留的数据。
+     *
+     * 0.0.1.5 起不再内置周期模板，删除历史内置模板（id 以 c_shang 开头），
+     * 只保留用户自己创建并命名的周期。
+     * 同时把个性化推荐切到默认开启。
+     */
+    private fun migrate(config: AppConfig): AppConfig {
+        val cleanedCycles = config.cycles.filterNot { it.id.startsWith("c_shang") }
+        val cleanedId = if (config.cycleId.startsWith("c_shang")) {
+            cleanedCycles.firstOrNull()?.id ?: ""
+        } else {
+            config.cycleId
+        }
+        val result = config.copy(
+            cycles = cleanedCycles,
+            cycleId = cleanedId,
+            personalizedAds = true
+        )
+        // 有实际变更就落盘，避免每次启动都重复处理
+        if (result != config) {
+            save(result)
+        }
+        return result
     }
 
     /** 保存到磁盘（原子写，避免写入中掉电损坏） */

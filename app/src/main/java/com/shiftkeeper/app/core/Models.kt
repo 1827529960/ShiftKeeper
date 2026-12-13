@@ -64,20 +64,39 @@ data class AlarmConfig(
     val vibrate: Boolean = true
 )
 
+/**
+ * 一个手动创建的闹钟。
+ *
+ * 与班次提醒不同，这是用户自己指定的一次性提醒，
+ * 到点响过后 1 小时自动从列表移除。
+ */
+@Serializable
+data class CustomAlarm(
+    val id: String,
+    /** 触发时刻，形如 2026-12-20T08:30 */
+    val triggerAt: String,
+    /** 备注，如「开会」「交班」 */
+    val label: String = ""
+)
+
 /** 应用内保存的全部配置（本地存储，无登录） */
 @Serializable
 data class AppConfig(
     val shiftTypes: List<ShiftType> = DEFAULT_SHIFT_TYPES,
-    val cycleId: String = "c_shang2xiu2",
-    val cycles: List<Cycle> = DEFAULT_CYCLES,
+    val cycleId: String = "",
+    val cycles: List<Cycle> = emptyList(),
     val alarm: AlarmConfig = AlarmConfig(),
+    val customAlarms: List<CustomAlarm> = emptyList(),
     val giteeToken: String = "",
     val autoCheckUpdate: Boolean = true,
-    val personalizedAds: Boolean = false,
+    val personalizedAds: Boolean = true,
     val privacyAccepted: Boolean = false
 ) {
     val currentCycle: Cycle? get() = cycles.firstOrNull { it.id == cycleId } ?: cycles.firstOrNull()
     val shiftById: Map<String, ShiftType> get() = shiftTypes.associateBy { it.id }
+    /** 尚未到点的自定义闹钟，按时间升序 */
+    val pendingCustomAlarms: List<CustomAlarm>
+        get() = customAlarms.sortedBy { it.triggerAt }
 }
 
 /**
@@ -118,48 +137,4 @@ val DEFAULT_SHIFT_TYPES: List<ShiftType> = listOf(
     ShiftType("night", "夜班", ShiftKind.NIGHT, 20 * 60, 8 * 60, 1),
     ShiftType("rest", "休息", ShiftKind.REST, 0, 0, 2),
     ShiftType("maint", "检修", ShiftKind.MAINTENANCE, 8 * 60, 17 * 60, 3)
-)
-
-/**
- * 内置周期模板。
- *
- * 名称只写排班规律本身，不带任何括号备注。
- * anchorDate 统一用 2024-01-01，实际使用时会由用户设定为「周期第一天」，
- * 引擎负责把它平移到任意日期。
- */
-val DEFAULT_CYCLES: List<Cycle> = listOf(
-    Cycle(
-        id = "c_shang2xiu2",
-        name = "上2休2",
-        pattern = listOf("day", "day", "rest", "rest"),
-        anchorDate = "2024-01-01"
-    ),
-    Cycle(
-        id = "c_shang4xiu3",
-        name = "上4休3",
-        pattern = listOf("day", "day", "night", "night", "rest", "rest", "rest"),
-        anchorDate = "2024-01-01"
-    ),
-    Cycle(
-        id = "c_shang20xiu10",
-        name = "上20休10",
-        pattern = List(20) { "day" } + List(10) { "rest" },
-        anchorDate = "2024-01-01"
-    ),
-    Cycle(
-        id = "c_shang14xiu7",
-        name = "上14休7",
-        // 三人两倒：A 的排法为 白班→夜班→休息→白班→夜班→休息→白班
-        // 对应用户描述：第1天白班、第2天夜班、第4天白班
-        pattern = listOf("day", "night", "rest", "day", "night", "rest", "day") +
-            List(7) { "maint" } +
-            List(7) { "rest" },
-        anchorDate = "2024-01-01"
-    ),
-    Cycle(
-        id = "c_custom",
-        name = "自定义周期",
-        pattern = listOf("day", "night", "rest"),
-        anchorDate = "2024-01-01"
-    )
 )

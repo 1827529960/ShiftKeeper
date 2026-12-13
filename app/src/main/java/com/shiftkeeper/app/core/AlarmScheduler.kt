@@ -15,7 +15,9 @@ import java.time.LocalDateTime
 import java.time.ZoneId
 
 /**
- * 闹钟调度：在班次开始前 leadMinutes 分钟触发本地通知。
+ * 闹钟调度：
+ * 1. 班次提醒——在班次开始前 leadMinutes 分钟触发本地通知
+ * 2. 自定义闹钟——用户手动创建的一次性提醒，到点响过后 1 小时自动清除
  *
  * 使用 AlarmManager.setExactAndAllowWhileIdle，保证息屏状态下也能准点提醒。
  */
@@ -28,7 +30,21 @@ object AlarmScheduler {
     const val EXTRA_SHIFT_NAME = "extra_shift_name"
     const val EXTRA_START_MIN = "extra_start_min"
 
+    /** 自定义闹钟的 Intent extra */
+    const val EXTRA_CUSTOM_ALARM_ID = "extra_custom_alarm_id"
+    const val EXTRA_CUSTOM_ALARM_LABEL = "extra_custom_alarm_label"
+    const val EXTRA_CUSTOM_ALARM_TIME = "extra_custom_alarm_time"
+
     private const val REQUEST_BASE = 1000
+
+    /** 自定义闹钟的请求码起点，与班次提醒区分开 */
+    private const val REQUEST_CUSTOM_BASE = 5000
+
+    /** 自定义闹钟响过后多久自动清除（1 小时） */
+    private const val CUSTOM_ALARM_TTL_MILLIS = 60L * 60L * 1000L
+
+    /** 清理任务的请求码偏移，避免与闹钟本身的请求码冲突 */
+    private const val CLEANUP_REQUEST_OFFSET = 10000
 
     fun ensureChannel(context: Context) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -47,7 +63,7 @@ object AlarmScheduler {
     }
 
     /**
-     * 重新排定未来若干天的所有闹钟。
+     * 重新排定未来若干天的所有闹钟 + 自定义闹钟。
      * 每次 App 启动、配置变更、开机后都会调用，幂等。
      */
     fun rescheduleAll(context: Context, config: AppConfig) {
@@ -55,6 +71,11 @@ object AlarmScheduler {
         val am = context.getSystemService(AlarmManager::class.java) ?: return
         cancelAll(context, am)
 
+        scheduleShiftAlarms(context, am, config)
+        scheduleCustomAlarms(context, am, config)
+    }
+
+    private fun scheduleShiftAlarms(context: Context, am: AlarmManager, config: AppConfig) {
         if (!config.alarm.enabled) return
 
         val now = LocalDateTime.now()
@@ -71,15 +92,59 @@ object AlarmScheduler {
 
             val triggerMillis = triggerAt.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
             val pi = buildPendingIntent(context, a, REQUEST_BASE + index)
-            try {
-                if (canScheduleExact(am)) {
-                    am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerMillis, pi)
-                } else {
-                    am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerMillis, pi)
-                }
-            } catch (e: SecurityException) {
+            scheduleExact(am, triggerMillis, pi)
+        }
+    }
+
+    /**
+     * 排定自定义闹钟，并为每个闹钟安排「响过后 1 小时自动清除」的任务。
+     */
+    private fun scheduleCustomAlarms(context: Context, am: AlarmManager, config: AppConfig) {
+        val now = LocalDateTime.now()
+        config.pendingCustomAlarms.forEachIndexed { index, alarm ->
+            val triggerAt = try {
+                LocalDateTime.parse(alarm.triggerAt)
+            } catch (e: Exception) {
+                return@forEachIndexed
+            }
+            // 已经过去太久的（超过 TTL）直接跳过，等待下次清理
+            if (triggerAt.isBefore(now.minusHours(2))) return@forEachIndexed
+
+            val requestCode = REQUEST_CUSTOM_BASE + index
+            val triggerMillis = triggerAt.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+
+            // 到点提醒
+            if (triggerAt.isAfter(now)) {
+                val pi = PendingIntent.getBroadcast(
+                    context, requestCode,
+                    customAlarmIntent(context, alarm),
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+                scheduleExact(am, triggerMillis, pi)
+            }
+
+            // 响过后 1 小时清除该闹钟
+            val cleanupAt = triggerMillis + CUSTOM_ALARM_TTL_MILLIS
+            if (cleanupAt > System.currentTimeMillis()) {
+                val cleanupPi = PendingIntent.getBroadcast(
+                    context, requestCode + CLEANUP_REQUEST_OFFSET,
+                    cleanupIntent(context, alarm.id),
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+                scheduleExact(am, cleanupAt, cleanupPi)
+            }
+        }
+    }
+
+    private fun scheduleExact(am: AlarmManager, triggerMillis: Long, pi: PendingIntent) {
+        try {
+            if (canScheduleExact(am)) {
+                am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerMillis, pi)
+            } else {
                 am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerMillis, pi)
             }
+        } catch (e: SecurityException) {
+            am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerMillis, pi)
         }
     }
 
@@ -99,6 +164,26 @@ object AlarmScheduler {
                 pi.cancel()
             }
         }
+        // 自定义闹钟及其清理任务
+        for (i in 0 until 100) {
+            for (cls in listOf(
+                CustomAlarmReceiver::class.java,
+                CustomAlarmCleanupReceiver::class.java
+            )) {
+                // 清理任务的请求码有 +10000 的偏移，要一并取消
+                for (offset in intArrayOf(0, CLEANUP_REQUEST_OFFSET)) {
+                    val pi = PendingIntent.getBroadcast(
+                        context, REQUEST_CUSTOM_BASE + i + offset,
+                        Intent(context, cls),
+                        PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
+                    )
+                    if (pi != null) {
+                        am.cancel(pi)
+                        pi.cancel()
+                    }
+                }
+            }
+        }
     }
 
     private fun buildPendingIntent(context: Context, a: ShiftAssignment, requestCode: Int): PendingIntent {
@@ -113,6 +198,18 @@ object AlarmScheduler {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
     }
+
+    private fun customAlarmIntent(context: Context, alarm: CustomAlarm): Intent =
+        Intent(context, CustomAlarmReceiver::class.java).apply {
+            putExtra(EXTRA_CUSTOM_ALARM_ID, alarm.id)
+            putExtra(EXTRA_CUSTOM_ALARM_LABEL, alarm.label)
+            putExtra(EXTRA_CUSTOM_ALARM_TIME, alarm.triggerAt)
+        }
+
+    private fun cleanupIntent(context: Context, alarmId: String): Intent =
+        Intent(context, CustomAlarmCleanupReceiver::class.java).apply {
+            putExtra(EXTRA_CUSTOM_ALARM_ID, alarmId)
+        }
 
     /** 发出班次提醒通知 */
     fun notifyShift(context: Context, date: String, shiftName: String, startMinute: Int) {
@@ -152,6 +249,40 @@ object AlarmScheduler {
             android.util.Log.e("ShiftAlarm", "notify() 异常", e)
         }
     }
+
+    /** 发出自定义闹钟通知 */
+    fun notifyCustomAlarm(context: Context, alarmId: String, label: String, timeText: String) {
+        ensureChannel(context)
+        val title = if (label.isBlank()) "闹钟" else "闹钟 · $label"
+        val body = "$timeText 到点了"
+
+        val intent = Intent(context, com.shiftkeeper.app.ui.MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        val pi = PendingIntent.getActivity(
+            context, alarmId.hashCode(), intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val notification = NotificationCompat.Builder(context, CHANNEL_ID)
+            .setSmallIcon(com.shiftkeeper.app.R.drawable.ic_alarm)
+            .setContentTitle(title)
+            .setContentText(body)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_ALARM)
+            .setAutoCancel(true)
+            .setContentIntent(pi)
+            .build()
+
+        try {
+            NotificationManagerCompat.from(context).notify(alarmId.hashCode(), notification)
+            android.util.Log.i("CustomAlarm", "notify() 调用成功 id=$alarmId")
+        } catch (e: SecurityException) {
+            android.util.Log.w("CustomAlarm", "未授予通知权限，无法显示提醒", e)
+        } catch (e: Exception) {
+            android.util.Log.e("CustomAlarm", "notify() 异常", e)
+        }
+    }
 }
 
 /** 开机后重新排定闹钟 */
@@ -186,6 +317,49 @@ class ShiftAlarmReceiver : BroadcastReceiver() {
             android.util.Log.i("ShiftAlarm", "通知已发送")
         } catch (e: Exception) {
             android.util.Log.e("ShiftAlarm", "通知发送失败", e)
+        }
+    }
+}
+
+/** 自定义闹钟到点 */
+class CustomAlarmReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val id = intent.getStringExtra(AlarmScheduler.EXTRA_CUSTOM_ALARM_ID)
+        val label = intent.getStringExtra(AlarmScheduler.EXTRA_CUSTOM_ALARM_LABEL) ?: ""
+        val time = intent.getStringExtra(AlarmScheduler.EXTRA_CUSTOM_ALARM_TIME) ?: ""
+        android.util.Log.i("CustomAlarm", "onReceive id=$id label=$label time=$time")
+        if (id == null) return
+
+        val timeText = try {
+            val dt = LocalDateTime.parse(time)
+            String.format("%d月%d日 %02d:%02d", dt.monthValue, dt.dayOfMonth, dt.hour, dt.minute)
+        } catch (e: Exception) {
+            ""
+        }
+        try {
+            AlarmScheduler.notifyCustomAlarm(context, id, label, timeText)
+        } catch (e: Exception) {
+            android.util.Log.e("CustomAlarm", "通知发送失败", e)
+        }
+    }
+}
+
+/**
+ * 自定义闹钟响过后 1 小时自动清除。
+ * 从配置里移除该闹钟，并重新排定剩余闹钟。
+ */
+class CustomAlarmCleanupReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val id = intent.getStringExtra(AlarmScheduler.EXTRA_CUSTOM_ALARM_ID) ?: return
+        android.util.Log.i("CustomAlarm", "清理到期闹钟 id=$id")
+        try {
+            val store = ConfigStore(context.applicationContext)
+            store.update { cfg ->
+                cfg.copy(customAlarms = cfg.customAlarms.filterNot { it.id == id })
+            }
+            AlarmScheduler.rescheduleAll(context.applicationContext, store.config.value)
+        } catch (e: Exception) {
+            android.util.Log.e("CustomAlarm", "清理失败", e)
         }
     }
 }

@@ -14,12 +14,18 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -28,6 +34,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
 import com.shiftkeeper.app.core.AppConfig
 import com.shiftkeeper.app.core.ScheduleEngine
 import com.shiftkeeper.app.core.ShiftAssignment
@@ -44,54 +51,80 @@ import java.time.YearMonth
 @Composable
 fun CalendarView(
     config: AppConfig,
-    months: Int = 3,
     modifier: Modifier = Modifier
 ) {
     val today = remember { LocalDate.now() }
-    val startMonth = remember(today) { YearMonth.from(today) }
-    val assignments = remember(config, startMonth, months) {
-        val from = startMonth.atDay(1)
-        ScheduleEngine.expand(config, from, from.plusMonths(months.toLong()).minusDays(1))
-    }
-    val byDate = remember(assignments) { assignments.associateBy { it.date } }
+    val currentMonth: YearMonth = remember(today) { YearMonth.from(today) }
+
+    // 以当前月为中心，前后各留足够月份供左右滑动
+    val pageCount = 25
+    val pagerState = rememberPagerState(
+        initialPage = CENTER_PAGE,
+        pageCount = { pageCount }
+    )
+    val scope = rememberCoroutineScope()
+    // Compose 1.7+ 中 currentPage 是 @Composable Int，直接读取即可订阅变化
+    val currentPage: Int = pagerState.currentPage
 
     Column(modifier.fillMaxWidth()) {
-        repeat(months) { i ->
-            val ym = startMonth.plusMonths(i.toLong())
-            MonthBlock(ym = ym, today = today, byDate = byDate)
-            if (i < months - 1) Spacer(Modifier.height(20.dp))
-        }
-    }
-}
-
-@Composable
-private fun MonthBlock(
-    ym: YearMonth,
-    today: LocalDate,
-    byDate: Map<String, ShiftAssignment>
-) {
-    Column(Modifier.fillMaxWidth()) {
-        // 月份标题
+        // 顶部：月份标题 + 回到本月
         Row(
             Modifier
                 .fillMaxWidth()
-                .padding(bottom = 10.dp),
+                .padding(bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            val shown: YearMonth =
+                currentMonth.plusMonths((currentPage - CENTER_PAGE).toLong())
             Text(
-                "${ym.year}年${ym.monthValue}月",
+                "${shown.year}年${shown.monthValue}月",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface
             )
             Spacer(Modifier.width(8.dp))
             Text(
-                "${ym.lengthOfMonth()}天",
+                "${shown.lengthOfMonth()}天",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+            Spacer(Modifier.weight(1f))
+            if (currentPage != CENTER_PAGE) {
+                TextButton(onClick = {
+                    scope.launch { pagerState.animateScrollToPage(CENTER_PAGE) }
+                }) { Text("回到本月") }
+            }
         }
 
+        // 日历主体：左右滑动切换月份
+        HorizontalPager(
+            state = pagerState,
+            modifier = Modifier.fillMaxWidth()
+        ) { page ->
+            val ym: YearMonth =
+                currentMonth.plusMonths((page - CENTER_PAGE).toLong())
+            MonthBlock(ym = ym, today = today, config = config)
+        }
+    }
+}
+
+/** Pager 中当前月所在的位置 */
+private const val CENTER_PAGE = 12
+
+@Composable
+private fun MonthBlock(
+    ym: YearMonth,
+    today: LocalDate,
+    config: AppConfig
+) {
+    // 只展开当月，避免为整个滑动区间预先计算
+    val byDate = remember(config, ym) {
+        val from = ym.atDay(1)
+        ScheduleEngine.expand(config, from, ym.atEndOfMonth())
+            .associateBy { it.date }
+    }
+
+    Column(Modifier.fillMaxWidth()) {
         // 星期表头
         Row(Modifier.fillMaxWidth()) {
             listOf("一", "二", "三", "四", "五", "六", "日").forEach { d ->

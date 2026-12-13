@@ -63,8 +63,9 @@ fun CycleEditorDialog(
     onDismiss: () -> Unit,
     onSaved: () -> Unit
 ) {
-    val base = config.cycles.firstOrNull { it.id == "c_custom" } ?: Cycle(
-        "c_custom", "自定义周期", listOf("day", "night", "rest"), "2024-01-01"
+    // 每次打开都是全新模板，用户命名后保存为新周期
+    val base = Cycle(
+        id = "", name = "", pattern = listOf("day", "night", "rest"), anchorDate = "2024-01-01"
     )
 
     var pattern by remember { mutableStateOf(base.pattern) }
@@ -80,7 +81,7 @@ fun CycleEditorDialog(
 
     // 与已保存内容有差异时，返回键先确认
     val dirty = remember(nameText, lengthText, anchorDate, pattern) {
-        nameText != base.name ||
+        nameText.isNotBlank() ||
                 lengthText != base.cycleLength.toString() ||
                 anchorDate != base.anchorDate ||
                 pattern != base.pattern
@@ -144,6 +145,7 @@ fun CycleEditorDialog(
                 onValueChange = { nameText = it },
                 label = { Text("周期名称") },
                 placeholder = { Text("如：上6休2") },
+                supportingText = { Text("保存后显示在周期列表中，可随时删除") },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
@@ -287,19 +289,18 @@ fun CycleEditorDialog(
                 onClick = {
                     val len = lengthValue ?: return@Button
                     val newCycle = Cycle(
-                        id = "c_custom",
-                        name = nameText.ifBlank { "自定义周期" },
+                        id = "cycle_${System.currentTimeMillis()}",
+                        name = nameText.trim().ifBlank { "未命名周期" },
                         pattern = pattern,
                         anchorDate = anchorDate.ifBlank { "2024-01-01" },
                         cycleLength = len
                     )
                     store.update { cfg ->
-                        val others = cfg.cycles.filter { it.id != "c_custom" }
-                        cfg.copy(cycles = others + newCycle, cycleId = "c_custom")
+                        cfg.copy(cycles = cfg.cycles + newCycle, cycleId = newCycle.id)
                     }
                     onSaved()
                 },
-                enabled = lengthValid && display.isNotEmpty(),
+                enabled = lengthValid && display.isNotEmpty() && nameText.isNotBlank(),
                 modifier = Modifier.fillMaxWidth()
             ) { Text("保存并启用") }
 
