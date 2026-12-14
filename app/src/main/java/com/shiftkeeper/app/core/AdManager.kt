@@ -27,6 +27,53 @@ import com.umeng.union.widget.UMNativeLayout
  */
 object AdManager {
 
+    /**
+     * 广告诊断状态。
+     *
+     * 用户在手机上看不到 logcat，所以关键信息必须能在应用里看到。
+     * 设置页的「广告诊断」区块直接展示这里的内容。
+     */
+    object Diag {
+        /** SDK 是否已正式初始化 */
+        @Volatile var sdkReady: Boolean = false
+
+        /** 隐私协议是否已同意 */
+        @Volatile var privacyAccepted: Boolean = false
+
+        /** 设备标识是否拿到了（zid） */
+        @Volatile var zidReady: Boolean = false
+
+        /** 上一次各广告位的请求结果 */
+        @Volatile var lastResult: String = "尚未请求"
+
+        /** 各广告位最后一次的明细 */
+        @Volatile var details: Map<String, String> = emptyMap()
+
+        /** 最近一次错误码（0 表示无） */
+        @Volatile var lastErrorCode: Int = 0
+
+        /** 重置（每次进入诊断页时调用，便于观察最新一轮） */
+        fun reset() {
+            lastResult = "尚未请求"
+            details = emptyMap()
+            lastErrorCode = 0
+        }
+    }
+
+    /** 应用内日志（写进用户能导出的日志文件） */
+    @Volatile
+    private var appLogger: AppLogger? = null
+
+    fun attachLogger(logger: AppLogger) {
+        appLogger = logger
+    }
+
+    /** 同时写进 logcat 与应用内日志 */
+    private fun log(tag: String, message: String) {
+        android.util.Log.i(TAG, "$tag: $message")
+        appLogger?.log(tag, message)
+    }
+
     private const val TAG = "AdManager"
 
     /** 当前是否允许个性化推荐（默认关闭） */
@@ -39,7 +86,8 @@ object AdManager {
             appContext = context.applicationContext
             // 隐私合规预初始化（用户同意隐私协议前调用）
             UMConfigure.preInit(context, appKey, channel)
-            if (privacyGranted(context)) {
+            Diag.privacyAccepted = privacyGranted(context)
+            if (Diag.privacyAccepted) {
                 // 已经同意过的用户也要补报一次隐私授权，
                 // 否则 SDK 会一直提示「未调用隐私授权API」，影响广告请求
                 runCatching {
@@ -66,16 +114,20 @@ object AdManager {
 
     private fun doInit(context: android.content.Context, appKey: String, channel: String) {
         try {
-            if (!UMConfigure.getInitStatus()) {
-                UMConfigure.init(
-                    context, appKey, channel,
-                    UMConfigure.DEVICE_TYPE_PHONE, null
-                )
-            }
+            // 友盟要求：正式初始化函数每次冷启动都必须调用，不能遗漏。
+            // init 本身是幂等的，重复调用无害。
+            // 这里不再用 getInitStatus() 跳过 —— 那个判断在 preInit 之后
+            // 可能一直为 true，导致正式初始化被永久跳过。
+            UMConfigure.init(
+                context, appKey, channel,
+                UMConfigure.DEVICE_TYPE_PHONE, null
+            )
             UMUnionSdk.init(context)
-            android.util.Log.i(TAG, "友盟广告 SDK 初始化完成")
+            Diag.sdkReady = true
+            log("Ad", "友盟广告 SDK 初始化完成")
         } catch (e: Throwable) {
             android.util.Log.w(TAG, "友盟广告初始化失败", e)
+            appLogger?.log("Ad", "友盟广告初始化失败：${e.message}")
         }
     }
 
@@ -99,15 +151,46 @@ object AdManager {
         else -> message
     }
 
+    /**
+     * 判断某个错误是否值得重试。
+     *
+     * 1006（没拿到 zid）多半是**时序问题**：zid 由 UMConfigure.init 异步采集，
+     * App 刚启动就请求广告时它还没就绪。等几秒再试一次通常就能拿到广告。
+     */
+    private fun isRetryable(code: Int): Boolean = code == 1006 || code == 1008
+
+    /**
+     * 延迟后重试一次。
+     *
+     * @param retry 具体的重试动作
+     */
+    private fun retryLater(code: Int, kind: String, retry: () -> Unit) {
+        if (!isRetryable(code)) return
+        log("Ad", "$kind 将在 6 秒后重试一次")
+        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+            runCatching { retry() }
+                .onFailure { log("Ad", "$kind 重试仍失败：${it.message}") }
+        }, 6000)
+    }
+
+    /** 记录一次广告加载成功 */
+    private fun logOk(kind: String, slotId: String) {
+        log("Ad", "$kind 请求成功 slot=$slotId")
+        Diag.details = Diag.details + (kind to "成功")
+    }
+
     /** 记录一次广告加载失败 */
-    private fun logFail(kind: String, slotId: String, message: String) {
+    private fun logFail(kind: String, slotId: String, message: String): Int {
         // 友盟的错误消息形如 {"code":1006,"msg":"无效的ID"}
         val code = Regex("\"code\"\\s*:\\s*(\\d+)").find(message)
             ?.groupValues?.get(1)?.toIntOrNull() ?: 0
-        android.util.Log.w(
-            TAG,
-            "$kind 加载失败 slot=$slotId code=$code ${explainError(code, message)}"
-        )
+        val text = "$kind 加载失败 slot=$slotId code=$code ${explainError(code, message)}"
+        android.util.Log.w(TAG, text)
+        appLogger?.log("Ad", text)
+        Diag.lastErrorCode = code
+        Diag.lastResult = text
+        Diag.details = Diag.details + (kind to "失败 code=$code ${explainError(code, message)}")
+        return code
     }
 
     /** 设置个性化推荐开关 */
@@ -152,6 +235,7 @@ object AdManager {
     }
 
     fun setPrivacyAccepted(context: android.content.Context, accepted: Boolean) {
+        Diag.privacyAccepted = accepted
         try {
             context.getSharedPreferences("shiftkeeper_privacy", android.content.Context.MODE_PRIVATE)
                 .edit().putBoolean("accepted", accepted).apply()
@@ -241,7 +325,10 @@ object AdManager {
                     override fun onSuccess(type: UMUnionApi.AdType, display: UMUnionApi.AdDisplay) = Unit
 
                     override fun onFailure(type: UMUnionApi.AdType, message: String) {
-                        logFail("插屏广告", slotId, message)
+                        val code = logFail("插屏广告", slotId, message)
+                        retryLater(code, "插屏广告") {
+                            runCatching { showInterstitial(activity, slotId) }
+                        }
                     }
 
                     override fun onRenderSuccess(type: UMUnionApi.AdType, display: UMUnionApi.AdDisplay) {
@@ -290,12 +377,15 @@ object AdManager {
             val config = buildConfig(slotId)
             val listener = object : UMUnionApi.AdRenderListener<UMNativeAD> {
                 override fun onSuccess(type: UMUnionApi.AdType, display: UMNativeAD) {
-                    android.util.Log.i(TAG, "原生广告请求成功 slot=$slotId")
+                    logOk("原生广告", slotId)
                 }
 
                 override fun onFailure(type: UMUnionApi.AdType, message: String) {
-                    logFail("原生广告", slotId, message)
-                    onFailed(message)
+                    val code = logFail("原生广告", slotId, message)
+                    // zid 还没就绪时，延迟重试一次
+                    retryLater(code, "原生广告") {
+                        loadNative(slotId, isFeed, onReady, onFailed)
+                    }
                 }
 
                 override fun onRenderSuccess(type: UMUnionApi.AdType, display: UMNativeAD) {

@@ -20,6 +20,8 @@ class ShiftKeeperApp : Application() {
         instance = this
         store = ConfigStore(this)
         logger = AppLogger(this)
+        // 把广告日志也写进应用内日志，用户导出日志时能带上
+        AdManager.attachLogger(logger)
         AlarmScheduler.ensureChannel(this)
         logger.log("App", "应用启动，版本 ${VersionSpec.VERSION_NAME}")
 

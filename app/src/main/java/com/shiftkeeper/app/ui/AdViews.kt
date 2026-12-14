@@ -13,6 +13,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -88,13 +89,21 @@ fun FeedAdCard(
     if (!enabled || slotId.isBlank()) return
 
     DisposableEffect(slotId, enabled) {
-        AdManager.loadNative(
-            slotId = slotId,
-            isFeed = true,
-            onReady = { display -> ad = display },
-            onFailed = { /* 静默失败，不展示 */ }
-        )
-        onDispose { ad = null }
+        // 延迟 3 秒再请求：给友盟 SDK 采集设备标识（zid）留时间，
+        // 否则太早请求会拿不到 zid 而返回 1006。
+        val job = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main).launch {
+            kotlinx.coroutines.delay(3000)
+            AdManager.loadNative(
+                slotId = slotId,
+                isFeed = true,
+                onReady = { display -> ad = display },
+                onFailed = { /* 失败不展示占位 */ }
+            )
+        }
+        onDispose {
+            job.cancel()
+            ad = null
+        }
     }
 
     val current = ad ?: return
@@ -147,13 +156,19 @@ fun BannerAdSlot(
     if (!enabled || slotId.isBlank()) return
 
     DisposableEffect(slotId, enabled) {
-        AdManager.loadNative(
-            slotId = slotId,
-            isFeed = false,
-            onReady = { display -> ad = display },
-            onFailed = { }
-        )
-        onDispose { ad = null }
+        val job = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main).launch {
+            kotlinx.coroutines.delay(4000)
+            AdManager.loadNative(
+                slotId = slotId,
+                isFeed = false,
+                onReady = { display -> ad = display },
+                onFailed = { }
+            )
+        }
+        onDispose {
+            job.cancel()
+            ad = null
+        }
     }
 
     val current = ad ?: return
