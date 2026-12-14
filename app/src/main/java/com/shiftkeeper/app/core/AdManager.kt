@@ -64,6 +64,34 @@ object AdManager {
     @Volatile
     private var appLogger: AppLogger? = null
 
+    /** 用户自定义的广告位（为空表示用内置默认值） */
+    @Volatile
+    private var customSlots: AdSlots = AdSlots()
+
+    /**
+     * 应用自定义广告位配置。
+     *
+     * 运营在友盟后台调整广告位后，用户可自行填新的 ID，
+     * 不必等应用发版。
+     */
+    fun applySlots(slots: AdSlots) {
+        customSlots = slots
+        log(
+            "Ad",
+            "广告位已更新：开屏=${slots.splashId(BuiltInConfig.AD_SLOT_SPLASH)} " +
+                    "信息流=${slots.feedId(BuiltInConfig.AD_SLOT_FEED)} " +
+                    "插屏=${slots.interstitialId(BuiltInConfig.AD_SLOT_INTERSTITIAL)} " +
+                    "Banner=${slots.bannerId(BuiltInConfig.AD_SLOT_BANNER)}"
+        )
+    }
+
+    /** 当前实际使用的开屏广告位 */
+    fun splashSlot(): String = customSlots.splashId(BuiltInConfig.AD_SLOT_SPLASH)
+    fun feedSlot(): String = customSlots.feedId(BuiltInConfig.AD_SLOT_FEED)
+    fun interstitialSlot(): String = customSlots.interstitialId(BuiltInConfig.AD_SLOT_INTERSTITIAL)
+    fun bannerSlot(): String = customSlots.bannerId(BuiltInConfig.AD_SLOT_BANNER)
+    fun rewardSlot(): String = customSlots.rewardId(BuiltInConfig.AD_SLOT_REWARD)
+
     fun attachLogger(logger: AppLogger) {
         appLogger = logger
     }
@@ -147,7 +175,7 @@ object AdManager {
         1006 -> "没有拿到设备标识 zid（模拟器缺少 x86_64 的 libumeng-spy.so 时会这样；真机正常）"
         1007 -> "不允许媒体请求广告，需在友盟后台确认合作状态已开启"
         1008 -> "请求编码错误"
-        1009 -> "该广告位当前没有可展示的广告（正常现象，等库存或换广告位）"
+        1009 -> "该广告位当前没有可展示的广告（与设备无关：广告位无库存或命中频控，需联系友盟运营）"
         else -> message
     }
 
@@ -162,10 +190,13 @@ object AdManager {
 
     /** 各广告位的最小请求间隔（毫秒） */
     private fun minInterval(slotId: String): Long = when (slotId) {
-        BuiltInConfig.AD_SLOT_BANNER -> 10 * 60 * 1000L   // 10 分钟
-        BuiltInConfig.AD_SLOT_SPLASH -> 3 * 60 * 1000L    // 3 分钟
-        BuiltInConfig.AD_SLOT_INTERSTITIAL -> 3 * 60 * 1000L
-        else -> 2 * 60 * 1000L
+        // 友盟官方频控：同一广告主展示间隔默认 banner 10 分钟、浮窗 10 分钟、
+        // 通知栏 120 分钟。间隔太短会命中频控而返回 1004/1005/1009，
+        // 所以统一按 10 分钟保守取值。
+        BuiltInConfig.AD_SLOT_BANNER -> 10 * 60 * 1000L
+        BuiltInConfig.AD_SLOT_SPLASH -> 10 * 60 * 1000L
+        BuiltInConfig.AD_SLOT_INTERSTITIAL -> 10 * 60 * 1000L
+        else -> 10 * 60 * 1000L
     }
 
     /**

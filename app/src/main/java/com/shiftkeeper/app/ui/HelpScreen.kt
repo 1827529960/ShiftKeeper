@@ -251,6 +251,13 @@ fun HelpScreen(onBack: () -> Unit) {
                     )
                     Spacer(Modifier.height(4.dp))
                     Text(
+                        "运营调整了广告位？在 设置 → 自定义广告位 里填新的 ID 即可，" +
+                                "留空则用默认的。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Text(
                         "1. 先在系统里打开「广告标识」：小米是 设置 → 隐私与安全 → " +
                                 "广告服务 → 广告标识管理，把「倒班助手」打开。\n" +
                                 "2. 重启应用，点「复制日志」，开头「设备标识」一节里" +

@@ -56,7 +56,7 @@ fun HomeScreen(
             delay(8000)
             AdManager.showInterstitial(
                 activity = activity,
-                slotId = BuiltInConfig.AD_SLOT_INTERSTITIAL
+                slotId = AdManager.interstitialSlot()
             )
         }
     }
@@ -127,7 +127,7 @@ fun HomeScreen(
         // 信息流广告位：广告位写死，默认开启
         item {
             FeedAdCard(
-                slotId = BuiltInConfig.AD_SLOT_FEED,
+                slotId = AdManager.feedSlot(),
                 enabled = config.privacyAccepted
             )
         }
@@ -135,7 +135,7 @@ fun HomeScreen(
         // Banner 广告位
         item {
             BannerAdSlot(
-                slotId = BuiltInConfig.AD_SLOT_BANNER,
+                slotId = AdManager.bannerSlot(),
                 enabled = config.privacyAccepted,
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
             )

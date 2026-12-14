@@ -192,6 +192,15 @@ fun SettingsScreen(
             // ===== 常驻后台 =====
             BackgroundGuideSection(onOpenDetail = onOpenBackgroundGuide)
 
+            // ===== 广告位 =====
+            AdSlotSection(
+                slots = config.adSlots,
+                onSave = { slots ->
+                    applyConfig { it.copy(adSlots = slots) }
+                    com.shiftkeeper.app.core.AdManager.applySlots(slots)
+                }
+            )
+
             // ===== 更新与反馈 =====
             UpdateSection(
                 joinBeta = config.joinBeta,

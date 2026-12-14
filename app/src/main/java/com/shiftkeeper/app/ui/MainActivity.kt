@@ -403,7 +403,7 @@ fun AppRoot(app: ShiftKeeperApp) {
             if (activity != null) {
                 com.shiftkeeper.app.ui.SplashAdHost(
                     activity = activity,
-                    slotId = com.shiftkeeper.app.core.BuiltInConfig.AD_SLOT_SPLASH,
+                    slotId = com.shiftkeeper.app.core.AdManager.splashSlot(),
                     onFinished = { showSplashAd = false }
                 )
             }

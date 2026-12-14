@@ -30,6 +30,9 @@ class ShiftKeeperApp : Application() {
         // 个性化推荐开关（默认关闭）
         AdManager.setPersonalized(store.config.value.personalizedAds)
 
+        // 用户自定义的广告位（为空则用内置默认值）
+        AdManager.applySlots(store.config.value.adSlots)
+
         // 友盟+ 广告 SDK 初始化（隐私合规：用户同意前只做 preInit）
         AdManager.init(
             context = this,

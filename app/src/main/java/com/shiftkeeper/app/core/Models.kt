@@ -121,6 +121,14 @@ data class AppConfig(
      */
     val joinBeta: Boolean = false,
     val personalizedAds: Boolean = true,
+    /**
+     * 自定义广告位 ID。
+     *
+     * 留空表示用内置的默认广告位。运营在友盟后台调整广告位
+     * （改类型、换 ID）后，用户可以自己在这里填新的 ID，
+     * 不必等应用发版。
+     */
+    val adSlots: AdSlots = AdSlots(),
     val privacyAccepted: Boolean = false,
     /** 用户身份：称呼与职位 */
     val profile: UserProfile = UserProfile(),
@@ -157,6 +165,32 @@ data class AppConfig(
  * - Gitee 仓库：更新检查的固定目标
  * - 广告位 ID：友盟后台创建的代码位 ID
  */
+/**
+ * 自定义广告位 ID。
+ *
+ * 空字符串表示沿用 [BuiltInConfig] 里的默认值。
+ */
+@Serializable
+data class AdSlots(
+    /** 开屏 */
+    val splash: String = "",
+    /** 信息流 */
+    val feed: String = "",
+    /** 插屏 */
+    val interstitial: String = "",
+    /** Banner */
+    val banner: String = "",
+    /** 激励互动 */
+    val reward: String = ""
+) {
+    /** 取实际使用的广告位：自定义优先，否则用默认值 */
+    fun splashId(default: String) = splash.ifBlank { default }
+    fun feedId(default: String) = feed.ifBlank { default }
+    fun interstitialId(default: String) = interstitial.ifBlank { default }
+    fun bannerId(default: String) = banner.ifBlank { default }
+    fun rewardId(default: String) = reward.ifBlank { default }
+}
+
 object BuiltInConfig {
 
     /** Gitee 仓库（用于检查更新与提交反馈） */
