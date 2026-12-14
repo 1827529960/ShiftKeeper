@@ -30,6 +30,14 @@
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:theme="@style/Theme.ShiftKeeper">
+        <!-- 友盟推送配置（UMENG_MESSAGE_SECRET 用 manifestPlaceholder，构建期从环境变量注入） -->
+        <meta-data
+            android:name="UMENG_APPKEY"
+            android:value="6b1e20e476a4c90049befa0c" />
+        <meta-data
+            android:name="UMENG_MESSAGE_SECRET"
+            android:value="${UMENG_MESSAGE_SECRET}" />
+
 
         <activity
             android:name=".ui.MainActivity"

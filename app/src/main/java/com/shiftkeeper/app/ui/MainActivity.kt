@@ -33,7 +33,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.core.content.ContextCompat
 import com.shiftkeeper.app.ShiftKeeperApp
-import com.shiftkeeper.app.core.AdManager
 import com.shiftkeeper.app.core.AuthManager
 import com.shiftkeeper.app.core.BuiltInConfig
 import com.shiftkeeper.app.core.GiteeClient
@@ -51,6 +50,7 @@ import com.shiftkeeper.app.ui.settings.BackgroundGuideScreen
 import com.shiftkeeper.app.ui.settings.BrandDetailScreen
 import com.shiftkeeper.app.ui.settings.SettingsScreen
 import com.shiftkeeper.app.ui.settings.ShiftTimeEditorScreen
+import com.umeng.message.PushAgent
 
 /**
  * 应用入口。
@@ -64,6 +64,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: android.os.Bundle?) {
         super.onCreate(savedInstanceState)
+        // 如有隐私弹窗，请移到用户同意隐私政策后再调用
+        PushAgent.getInstance(this).onAppStart()
 
         // Android 13+ 需要通知权限才能发班次提醒
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -108,8 +110,6 @@ fun AppRoot(app: ShiftKeeperApp) {
     var showChangePassword by remember { mutableStateOf(false) }
     var pendingRelease by remember { mutableStateOf<GiteeClient.ReleaseInfo?>(null) }
     var checkingUpdate by remember { mutableStateOf(false) }
-    // 开屏广告：每次冷启动展示一次
-    var showSplashAd by remember { mutableStateOf(true) }
 
     val config by app.store.config.collectAsState()
     val context = LocalContext.current
@@ -120,12 +120,8 @@ fun AppRoot(app: ShiftKeeperApp) {
             onAccept = {
                 privacyDecided = true
                 app.store.update { it.copy(privacyAccepted = true) }
-                AdManager.setPrivacyAccepted(context, true)
-                AdManager.onPrivacyAccepted(
-                    context = context,
-                    appKey = com.shiftkeeper.app.BuildConfig.UMENG_APP_KEY,
-                    channel = com.shiftkeeper.app.BuildConfig.UMENG_CHANNEL
-                )
+                // 用户已同意隐私政策，此时才做友盟 SDK 的正式初始化
+                app.initUmengAfterConsent()
             },
             onDecline = {
                 privacyDecided = true
@@ -288,9 +284,6 @@ fun AppRoot(app: ShiftKeeperApp) {
         modifier = Modifier.fillMaxSize(),
         color = MaterialTheme.colorScheme.background
     ) {
-        // 开屏广告作为覆盖层显示。
-        // 这里不用早退（return）—— Compose 中早退会让不同分支的
-        // remember 槽位错位，导致首页的状态与广告分支串味。
         androidx.compose.foundation.layout.Box(
             Modifier.fillMaxSize()
         ) {
@@ -394,18 +387,6 @@ fun AppRoot(app: ShiftKeeperApp) {
                         modifier = Modifier.padding(padding)
                     )
                 }
-            }
-        }
-
-        // 开屏广告覆盖层：加载失败或超时会自动移除
-        if (showSplashAd && config.privacyAccepted) {
-            val activity = context as? ComponentActivity
-            if (activity != null) {
-                com.shiftkeeper.app.ui.SplashAdHost(
-                    activity = activity,
-                    slotId = com.shiftkeeper.app.core.AdManager.splashSlot(),
-                    onFinished = { showSplashAd = false }
-                )
             }
         }
         }

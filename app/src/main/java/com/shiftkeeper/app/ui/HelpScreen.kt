@@ -193,6 +193,7 @@ fun HelpScreen(onBack: () -> Unit) {
                     Spacer(Modifier.height(6.dp))
                     Bullet("随时可在「设置 → 我的信息」里改名称、改密码、退出登录")
                     Bullet("设置一次密码后就一直保持登录，不会每次打开都要输入")
+                    Bullet("已接入友盟推送，服务器下发的班次提醒会直接送到通知栏")
                     Bullet("职位由管理员在服务端维护，应用自动获取")
                     Bullet("换场站时点「设置 → 数据与隐私 → 清除所有本地数据」即可重新开始")
                     Spacer(Modifier.height(10.dp))
@@ -239,39 +240,10 @@ fun HelpScreen(onBack: () -> Unit) {
             }
 
             item {
-                HelpCard("八、广告相关") {
-                    Bullet("广告由友盟平台直接下发，与排班服务端无关")
-                    Bullet("没有广告时先看「设置 → 复制日志」里的 Ad: 记录，")
-                    Bullet("那里会写明具体原因（如 1006 拿不到设备标识、1009 无库存）")
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        "想加测试设备？按这几步走：",
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.Medium
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        "运营调整了广告位？在 设置 → 自定义广告位 里填新的 ID 即可，" +
-                                "留空则用默认的。",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        "1. 先在系统里打开「广告标识」：小米是 设置 → 隐私与安全 → " +
-                                "广告服务 → 广告标识管理，把「倒班助手」打开。\n" +
-                                "2. 重启应用，点「复制日志」，开头「设备标识」一节里" +
-                                "oaid 与 android_id 就有值了\n" +
-                                "3. 把 oaid 填进友盟后台的测试设备\n" +
-                                "4. 剩下的是平台侧的事：找友盟运营确认广告位库存与投放配置",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
             }
 
             item {
-                HelpCard("九、常见问题") {
+                HelpCard("八、常见问题") {
                     Qa(
                         "日历空白，没有班次？",
                         "多半是没建周期或没设周期第一天。回设置里检查这两项。"

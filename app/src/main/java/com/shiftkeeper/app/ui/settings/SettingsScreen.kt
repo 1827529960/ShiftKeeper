@@ -33,7 +33,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import com.shiftkeeper.app.core.AdManager
 import com.shiftkeeper.app.core.ApkInstaller
 import com.shiftkeeper.app.core.AlarmScheduler
 import com.shiftkeeper.app.core.AppConfig
@@ -192,15 +191,6 @@ fun SettingsScreen(
             // ===== 常驻后台 =====
             BackgroundGuideSection(onOpenDetail = onOpenBackgroundGuide)
 
-            // ===== 广告位 =====
-            AdSlotSection(
-                slots = config.adSlots,
-                onSave = { slots ->
-                    applyConfig { it.copy(adSlots = slots) }
-                    com.shiftkeeper.app.core.AdManager.applySlots(slots)
-                }
-            )
-
             // ===== 更新与反馈 =====
             UpdateSection(
                 joinBeta = config.joinBeta,
@@ -268,11 +258,6 @@ fun SettingsScreen(
 
             // ===== 数据与隐私 =====
             PrivacySection(
-                personalizedAds = config.personalizedAds,
-                onPersonalizedChange = { v ->
-                    store.update { it.copy(personalizedAds = v) }
-                    AdManager.setPersonalized(v)
-                },
                 onClearAll = { showClearDialog = true },
                 onClearLog = { logger.clear() }
             )

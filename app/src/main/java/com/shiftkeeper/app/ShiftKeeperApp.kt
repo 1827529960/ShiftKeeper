@@ -1,12 +1,15 @@
 package com.shiftkeeper.app
 
 import android.app.Application
-import com.shiftkeeper.app.core.AdManager
 import com.shiftkeeper.app.core.AlarmScheduler
 import com.shiftkeeper.app.core.AppLogger
 import com.shiftkeeper.app.core.ConfigStore
 import com.shiftkeeper.app.core.UpdateCheckWorker
 import com.shiftkeeper.app.core.VersionSpec
+import com.umeng.commonsdk.UMConfigure
+import com.umeng.message.PushAgent
+import com.umeng.message.api.UPushRegisterCallback
+import android.util.Log
 
 class ShiftKeeperApp : Application() {
 
@@ -20,32 +23,20 @@ class ShiftKeeperApp : Application() {
         instance = this
         store = ConfigStore(this)
         logger = AppLogger(this)
-        // 把广告日志也写进应用内日志，用户导出日志时能带上
-        AdManager.attachLogger(logger)
         AlarmScheduler.ensureChannel(this)
         logger.log("App", "应用启动，版本 ${VersionSpec.VERSION_NAME}")
-        // 把设备标识记进本地日志，方便在友盟后台添加测试设备
-        logger.log("App", com.shiftkeeper.app.core.DeviceIdentifiers.readAll(this))
 
-        // 个性化推荐开关（默认关闭）
-        AdManager.setPersonalized(store.config.value.personalizedAds)
+        // 友盟统计 SDK 初始化。
+        //
+        // 合规要求：用户同意隐私政策之前只能 preInit（不采集设备信息），
+        // 正式 init 必须等到用户明确同意之后再调用 —— 见 initUmengAfterConsent()。
+        UMConfigure.setLogEnabled(true)
+        UMConfigure.preInit(this, UMENG_APP_KEY, UMENG_CHANNEL)
 
-        // 用户自定义的广告位（为空则用内置默认值）
-        AdManager.applySlots(store.config.value.adSlots)
-
-        // 友盟+ 广告 SDK 初始化（隐私合规：用户同意前只做 preInit）
-        AdManager.init(
-            context = this,
-            appKey = com.shiftkeeper.app.BuildConfig.UMENG_APP_KEY,
-            channel = com.shiftkeeper.app.BuildConfig.UMENG_CHANNEL
-        )
-        // 若此前已同意隐私协议，补一次正式初始化
+        // 此前已同意过隐私政策的用户（从旧版本升级而来），
+        // 冷启动时补一次正式初始化与隐私授权上报
         if (store.config.value.privacyAccepted) {
-            AdManager.onPrivacyAccepted(
-                context = this,
-                appKey = com.shiftkeeper.app.BuildConfig.UMENG_APP_KEY,
-                channel = com.shiftkeeper.app.BuildConfig.UMENG_CHANNEL
-            )
+            initUmengAfterConsent()
         }
 
         // 注册每日静默更新检查
@@ -55,5 +46,52 @@ class ShiftKeeperApp : Application() {
     companion object {
         lateinit var instance: ShiftKeeperApp
             private set
+
+        /** 友盟 AppKey */
+        const val UMENG_APP_KEY = "6b1e20e476a4c90049befa0c"
+
+        /** 友盟渠道 */
+        const val UMENG_CHANNEL = "appstore"
+    }
+
+    /**
+     * 用户同意隐私政策后，正式初始化友盟 SDK 并注册推送。
+     *
+     * 在此之前只做过 preInit，不采集任何设备信息。
+     * 已同意过的用户（升级上来的）在下次冷启动时也会补一次正式初始化。
+     *
+     * Message Secret 不写在源码里 —— 构建期由 Gradle 从环境变量
+     * UMENG_PUSH_MESSAGE_SECRET 取值，注入到 BuildConfig.UMENG_MESSAGE_SECRET。
+     */
+    fun initUmengAfterConsent() {
+        try {
+            UMConfigure.submitPolicyGrantResult(this, true)
+            Thread {
+                UMConfigure.init(
+                    this,
+                    UMENG_APP_KEY,
+                    UMENG_CHANNEL,
+                    UMConfigure.DEVICE_TYPE_PHONE,
+                    BuildConfig.UMENG_MESSAGE_SECRET
+                )
+
+                // 注册推送
+                val mPushAgent = PushAgent.getInstance(getApplicationContext())
+                mPushAgent.register(object : UPushRegisterCallback {
+                    override fun onSuccess(deviceToken: String) {
+                        android.util.Log.i("UmengPush", "deviceToken: " + deviceToken)
+                        logger.log("Push", "推送注册成功")
+                    }
+
+                    override fun onFailure(errCode: String, errDesc: String) {
+                        android.util.Log.e("UmengPush", "register failed: $errCode $errDesc")
+                        logger.log("Push", "推送注册失败：$errCode $errDesc")
+                    }
+                })
+            }.start()
+        } catch (e: Throwable) {
+            android.util.Log.w("Umeng", "友盟 SDK 初始化失败", e)
+            logger.log("Umeng", "友盟 SDK 初始化失败：${e.message}")
+        }
     }
 }

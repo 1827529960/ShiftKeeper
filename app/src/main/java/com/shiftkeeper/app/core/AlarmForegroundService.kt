@@ -28,6 +28,9 @@ class AlarmForegroundService : android.app.Service() {
         const val CHANNEL_ID = "shift_foreground"
         const val NOTIFICATION_ID = 1001
 
+        /** 通知内容重算间隔（毫秒） */
+        const val REFRESH_INTERVAL_MS = 60_000L
+
         const val EXTRA_NEXT_TITLE = "extra_next_title"
         const val EXTRA_NEXT_TEXT = "extra_next_text"
 
@@ -77,15 +80,68 @@ class AlarmForegroundService : android.app.Service() {
         }
     }
 
+    /** 每分钟重算一次「下一个班」，让通知内容始终指向真正的下一班 */
+    private val handler = android.os.Handler(android.os.Looper.getMainLooper())
+    private var store: ConfigStore? = null
+
+    private val ticker = object : Runnable {
+        override fun run() {
+            refreshNotification()
+            handler.postDelayed(this, REFRESH_INTERVAL_MS)
+        }
+    }
+
     override fun onCreate() {
         super.onCreate()
         ensureChannel(this)
+        store = ConfigStore(this)
+    }
+
+    override fun onDestroy() {
+        handler.removeCallbacks(ticker)
+        super.onDestroy()
+    }
+
+    /**
+     * 重新计算「下一个班」并刷新通知。
+     *
+     * 之前的做法是：只在 App 启动或设置变更时刷新一次，
+     * 结果白班期间通知栏一直显示「白班」，不会自动变成「夜班」。
+     * 现在由服务自己定时重算，通知始终指向真正的下一个班。
+     */
+    private fun refreshNotification() {
+        val cfg = store?.config?.value ?: return
+        // 开关被关掉就把自己停掉
+        if (!cfg.alarm.enabled || !cfg.showForegroundNotification) {
+            stopSelf()
+            return
+        }
+        val now = java.time.LocalDateTime.now()
+        val reminder = ReminderStatus.nextOf(cfg, now)
+        val title = if (reminder != null) {
+            "下次提醒：${reminder.title}"
+        } else {
+            "下次提醒：暂无排班"
+        }
+        val text = reminder?.shortText(now) ?: "还没有排班周期"
+        showNotification(title, text)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val title = intent?.getStringExtra(EXTRA_NEXT_TITLE) ?: "排班助手"
         val text = intent?.getStringExtra(EXTRA_NEXT_TEXT) ?: "保持后台运行，闹钟才能准时响"
 
+        showNotification(title, text)
+
+        // 启动定时刷新，之后由服务自己维护通知内容
+        handler.removeCallbacks(ticker)
+        handler.postDelayed(ticker, REFRESH_INTERVAL_MS)
+
+        return START_STICKY
+    }
+
+    /** 构建并发布常驻通知 */
+    private fun showNotification(title: String, text: String) {
         val contentIntent = PendingIntent.getActivity(
             this, 0,
             Intent(this, MainActivity::class.java).apply {
@@ -117,7 +173,6 @@ class AlarmForegroundService : android.app.Service() {
             } catch (e2: Exception) {
             }
         }
-        return START_STICKY
     }
 
     override fun onBind(intent: Intent?): android.os.IBinder? = null

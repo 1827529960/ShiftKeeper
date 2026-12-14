@@ -125,21 +125,11 @@ fun UpdateSection(
  */
 @Composable
 fun PrivacySection(
-    personalizedAds: Boolean,
-    onPersonalizedChange: (Boolean) -> Unit,
     onClearAll: () -> Unit,
     onClearLog: () -> Unit
 ) {
     SectionTitle("数据与隐私")
     SettingsCard {
-        SettingSwitch(
-            title = "个性化推荐",
-            subtitle = "关闭后不再使用设备标识符",
-            checked = personalizedAds,
-            onChange = onPersonalizedChange
-        )
-
-        Spacer(Modifier.height(10.dp))
         Row {
             OutlinedButton(onClick = onClearAll) { Text("清除所有本地数据") }
             Spacer(Modifier.width(8.dp))

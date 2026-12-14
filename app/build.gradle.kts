@@ -11,15 +11,19 @@ android {
     compileSdk = 35
 
     defaultConfig {
+        buildConfigField("String", "UMENG_MESSAGE_SECRET", "\"${System.getenv("UMENG_PUSH_MESSAGE_SECRET") ?: ""}\"")
+        manifestPlaceholders["UMENG_MESSAGE_SECRET"] = System.getenv("UMENG_PUSH_MESSAGE_SECRET") ?: ""
+
+
         // 广告 SDK 申请下来后，只需改动这里的 applicationId 一处即可整体换包名
         applicationId = "com.shiftkeeper.app"
 
         minSdk = 24
         targetSdk = 34
         // 版本号规则 A.B.C.D：A 大版本 / B 小版本 / C 修复 / D 测试序号
-        // 0.0.1.17 = 小版本 0.0.1 的第 17 个修复（广告位自助配置、频控间隔修正）
-        versionCode = 10117
-        versionName = "0.0.1.17"
+        // 0.0.1.18 = 小版本 0.0.1 的第 18 个修复（撤销广告位自助配置，广告位写死）
+        versionCode = 10118
+        versionName = "0.0.1.18"
 
         // 友盟+ 广告 SDK AppKey（智能变现 U-AppWin）
         buildConfigField("String", "UMENG_APP_KEY", "\"6b1e20e476a4c90049befa0c\"")
@@ -93,15 +97,12 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
 
     // 友盟+ 广告 SDK（智能变现 U-AppWin）
-    // common 负责基础配置与设备信息，union 为广告聚合 SDK
-    // 注意：union 的 POM 不带传递依赖，必须显式引入 common
-    // asms 提供 ZIDManager（设备标识），common 初始化时需要
-    implementation("com.umeng.umsdk:common:10.0.2")
-    implementation("com.umeng.umsdk:union:3.7.2")
-    implementation("com.umeng.umsdk:asms:1.8.7.2")
 
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
 
     debugImplementation("androidx.compose.ui:ui-tooling")
+    implementation("com.umeng.umsdk:common:+")
+    implementation("com.umeng.umsdk:asms:+")
+    implementation("com.umeng.umsdk:push:+")
 }

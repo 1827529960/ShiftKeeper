@@ -75,7 +75,6 @@ class ConfigStore(private val context: Context) {
             cycles = cleanedCycles,
             cycleId = cleanedId,
             shiftTypes = mergedShifts,
-            personalizedAds = true
         )
         // 有实际变更就落盘，避免每次启动都重复处理
         if (result != config) {
@@ -116,7 +115,7 @@ class ConfigStore(private val context: Context) {
      * 一键重置为默认状态。
      *
      * 与 [clearAll] 的区别：
-     * - 保留 Gitee 令牌、广告位配置（属于用户凭据，Gitee 仓库地址已写死）
+     * - 保留 Gitee 令牌（属于用户凭据，Gitee 仓库地址已写死）
      * - 重置排班模板、各模板的周期第一天、提醒设置、当前选中的模板
      * - 隐私同意状态保留（涉及合规，不能随意清除）
      *

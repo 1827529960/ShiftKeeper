@@ -4,6 +4,9 @@
 # 说明：Android Gradle Plugin 在 Windows 上不支持含中文的工程路径，
 # 因此实际构建在 D:/tools/build/ShiftKeeper 进行，
 # D:/软件/ShiftKeeper 为源码副本（同一份代码，改完重新跑本脚本即可自动同步）。
+# 友盟推送的 Message Secret 不写在代码里，构建时从环境变量读取。
+# 发布前请先设置：export UMENG_PUSH_MESSAGE_SECRET=<你的 Message Secret>
+# 未设置时推送相关功能不可用（Secret 为空），但不影响其余功能。
 export JAVA_HOME="D:/tools/jdk17/jdk-17.0.2"
 export ANDROID_HOME="D:/tools/sdk"
 export ANDROID_SDK_ROOT="D:/tools/sdk"

@@ -114,7 +114,14 @@ object ReminderStatus {
             "休息"
         } else {
             val end = ScheduleEngine.endDateTimeOf(a)
-            "${start.format(TIME_FMT)}-${end.format(TIME_FMT)}"
+            // 跨天班次（夜班 20:00-次日08:00）要标出「次日」，
+            // 否则光看 20:00-08:00 分不清是当天还是次日结束
+            val endText = if (end.toLocalDate() == start.toLocalDate()) {
+                end.format(TIME_FMT)
+            } else {
+                "次日${end.format(TIME_FMT)}"
+            }
+            "${start.format(TIME_FMT)}-$endText"
         }
         return Reminder(
             title = a.shiftName,
