@@ -239,7 +239,28 @@ fun HelpScreen(onBack: () -> Unit) {
             }
 
             item {
-                HelpCard("八、常见问题") {
+                HelpCard("八、广告相关") {
+                    Bullet("广告由友盟平台直接下发，与排班服务端无关")
+                    Bullet("没有广告时先看「设置 → 复制日志」里的 Ad: 记录，")
+                    Bullet("那里会写明具体原因（如 1006 拿不到设备标识、1009 无库存）")
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        "填友盟后台测试设备需要 aaid / imei / oaid，",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        "这些值在「复制日志」的开头就能看到（设备标识一节），" +
+                                "直接照抄填进后台即可。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            item {
+                HelpCard("九、常见问题") {
                     Qa(
                         "日历空白，没有班次？",
                         "多半是没建周期或没设周期第一天。回设置里检查这两项。"

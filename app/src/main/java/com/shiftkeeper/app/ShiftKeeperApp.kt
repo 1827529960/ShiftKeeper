@@ -24,6 +24,8 @@ class ShiftKeeperApp : Application() {
         AdManager.attachLogger(logger)
         AlarmScheduler.ensureChannel(this)
         logger.log("App", "应用启动，版本 ${VersionSpec.VERSION_NAME}")
+        // 把设备标识记进本地日志，方便在友盟后台添加测试设备
+        logger.log("App", com.shiftkeeper.app.core.DeviceIdentifiers.readAll(this))
 
         // 个性化推荐开关（默认关闭）
         AdManager.setPersonalized(store.config.value.personalizedAds)
