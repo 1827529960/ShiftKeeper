@@ -168,16 +168,25 @@ object BuiltInConfig {
     const val GITEE_REPO = "ShiftKeeper"
 
     /**
-     * Gitee 访问令牌（兜底用）。
+     * Gitee 访问令牌（兜底用）—— **从 local.properties 注入，不再硬编码**。
      *
      * Gitee 的匿名 API 有较严格的限流，触发后返回 403，
      * 更新检查会失败。此时自动改用本令牌重试。
      *
-     * 该令牌属于账号级凭据，APK 被逆向时可被提取。
-     * 如需彻底消除风险，在 Gitee 后台「设置 → 私人令牌」吊销并重建，
-     * 再修改此处即可。功能仅限「读取 Release」与「提交 Issue」。
+     * 令牌是账号级凭据，绝不能进版本库。配置方式：
+     *
+     * 在项目根目录的 `local.properties` 里加一行（该文件已被 .gitignore 忽略）：
+     *
+     *     gitee.token=你的私人令牌
+     *
+     * 构建时由 Gradle 读入并生成 `BuildConfig.GITEE_TOKEN`。
+     * 没配置时为空字符串，App 走匿名访问 —— 更新检查通常仍然可用，
+     * 只是更容易碰到限流。
+     *
+     * 注意：令牌打进 APK 后仍可被逆向提取。要彻底消除风险，
+     * 在 Gitee 后台「设置 → 私人令牌」吊销并重建即可。
      */
-    const val GITEE_FALLBACK_TOKEN = "00a859b4da64f0f26321b735403357a0"
+    const val GITEE_FALLBACK_TOKEN = ""
 
     /**
      * 友盟广告位 ID。

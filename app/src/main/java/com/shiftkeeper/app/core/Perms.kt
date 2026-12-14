@@ -61,24 +61,25 @@ object Perms {
     /**
      * 是否拥有某项权限。
      *
-     * 未登录（服务端还没建立）时给一组「基础权限」——
-     * 自己的排班、自己的提醒、自己的资料、更新与反馈。
-     * 这些功能不涉及他人数据，不该因为没有服务端就不可用。
+     * 关键：**没有服务端时必须一切照旧。**
+     *
+     * 单机使用（没连服务端、也没登录）时给全部权限 ——
+     * 排班、班次、提醒参数都能正常改，不能因为没有服务端就残废。
+     *
+     * 权限体系只在**联机协作**时生效：一旦登录了服务端，
+     * 就按服务端返回的权限清单判定 —— 这时服务端负责裁决，
+     * 客户端只做界面级显隐。
      */
-    private val OFFLINE_BASE = setOf(
-        SCHEDULE_READ, REMINDER_PERSONAL, REMINDER_CONFIG,
-        PROFILE_SELF, APP_UPDATE, APP_FEEDBACK, SYSTEM_LOG
-    )
-
     fun can(permission: String): Boolean {
         val account = AuthManager.account
         if (account.token.isBlank()) {
-            // 未登录：只给基础权限
-            return permission in OFFLINE_BASE
+            // 未登录 = 单机模式，全部权限
+            return true
         }
         if (account.permissions.isEmpty()) {
-            // 已登录但服务端没给权限（老服务端）：同样按基础权限处理
-            return permission in OFFLINE_BASE
+            // 登录了但服务端没下发权限（老服务端没实现权限体系）：
+            // 同样按单机处理，不限制使用
+            return true
         }
         return account.can(permission)
     }

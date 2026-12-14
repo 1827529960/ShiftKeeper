@@ -1,9 +1,24 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
     id("org.jetbrains.kotlin.plugin.serialization")
 }
+
+// 从 local.properties 读取本机私有配置（该文件已被 .gitignore 忽略，不会进版本库）。
+// 用途：Gitee 访问令牌等账号级凭据 —— 源码与仓库里一律不留明文。
+val localProps = Properties().apply {
+    val f = rootProject.file("local.properties")
+    if (f.exists()) {
+        f.inputStream().use { load(it) }
+    }
+}
+
+/** 读取 local.properties 里的字符串项，没有就用默认值 */
+fun localSecret(key: String, default: String = ""): String =
+    (localProps.getProperty(key) ?: default).trim()
 
 android {
     namespace = "com.shiftkeeper.app"
@@ -12,6 +27,8 @@ android {
 
     defaultConfig {
         buildConfigField("String", "UMENG_MESSAGE_SECRET", "\"${System.getenv("UMENG_PUSH_MESSAGE_SECRET") ?: ""}\"")
+        // Gitee 访问令牌：来自 local.properties 的 gitee.token，源码与仓库里没有明文
+        buildConfigField("String", "GITEE_TOKEN", "\"${localSecret("gitee.token")}\"")
         manifestPlaceholders["UMENG_MESSAGE_SECRET"] = System.getenv("UMENG_PUSH_MESSAGE_SECRET") ?: ""
 
 

@@ -74,8 +74,10 @@ object GiteeClient {
         val attempts = buildList {
             if (token.isNotBlank()) add(token)
             add("")
-            if (BuiltInConfig.GITEE_FALLBACK_TOKEN.isNotBlank()) {
-                add(BuiltInConfig.GITEE_FALLBACK_TOKEN)
+            // 兜底令牌来自 local.properties（构建期注入），源码里没有明文
+            val fallback = com.shiftkeeper.app.BuildConfig.GITEE_TOKEN
+            if (fallback.isNotBlank()) {
+                add(fallback)
             }
         }
 
