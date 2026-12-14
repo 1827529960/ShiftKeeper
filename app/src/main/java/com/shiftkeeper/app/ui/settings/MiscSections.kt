@@ -31,6 +31,8 @@ import com.shiftkeeper.app.ui.components.SettingsDivider
  */
 @Composable
 fun UpdateSection(
+    joinBeta: Boolean,
+    onJoinBetaChange: (Boolean) -> Unit,
     onCheckNow: () -> Unit,
     checking: Boolean,
     statusMessage: String,
@@ -61,6 +63,27 @@ fun UpdateSection(
             }
             Button(onClick = onCheckNow, enabled = !checking) {
                 Text(if (checking) "检查中…" else "检查更新")
+            }
+        }
+
+        Spacer(Modifier.height(12.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            androidx.compose.material3.Checkbox(
+                checked = joinBeta,
+                onCheckedChange = onJoinBetaChange
+            )
+            Spacer(Modifier.width(4.dp))
+            Column {
+                Text("加入内测", style = MaterialTheme.typography.bodyMedium)
+                Text(
+                    if (joinBeta) {
+                        "已开启，会收到全部测试版本"
+                    } else {
+                        "开启后每个版本都会收到更新"
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
 

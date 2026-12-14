@@ -113,6 +113,13 @@ data class AppConfig(
     val showForegroundNotification: Boolean = true,
     /** 上次提示更新的日期，用于「每日首次打开才弹窗」 */
     val lastUpdatePromptDate: String = "",
+    /**
+     * 是否加入内测。
+     *
+     * 开启后接收所有版本（含 A.B.C.D，D≠0 的内测版）；
+     * 关闭时只接收 A.B.C.0 的正式版。
+     */
+    val joinBeta: Boolean = false,
     val personalizedAds: Boolean = true,
     val privacyAccepted: Boolean = false,
     /** 用户身份：称呼与职位 */
@@ -169,11 +176,21 @@ object BuiltInConfig {
     const val GITEE_FALLBACK_TOKEN = "00a859b4da64f0f26321b735403357a0"
 
     /** 友盟广告位 ID */
-    const val AD_SLOT_SPLASH = "106550317"
-    const val AD_SLOT_FEED = "106550318"
-    const val AD_SLOT_INTERSTITIAL = "106550319"
-    const val AD_SLOT_BANNER = "106550320"
-    const val AD_SLOT_REWARD = "106550321"
+    /**
+     * 友盟广告位 ID（正式属性，合作状态已开启）。
+     *
+     * 按广告类型匹配，勿按数字顺序套用：
+     * - 开屏 Splash        100015508
+     * - 信息流 Feed       100015509
+     * - 插屏 Interstitial  100015510
+     * - Banner            100015511
+     * - 激励互动 Reward    100015512
+     */
+    const val AD_SLOT_SPLASH = "100015508"
+    const val AD_SLOT_FEED = "100015509"
+    const val AD_SLOT_INTERSTITIAL = "100015510"
+    const val AD_SLOT_BANNER = "100015511"
+    const val AD_SLOT_REWARD = "100015512"
 }
 
 /**

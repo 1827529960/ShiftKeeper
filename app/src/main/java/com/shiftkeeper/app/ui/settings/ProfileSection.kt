@@ -11,10 +11,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -44,6 +42,7 @@ fun ProfileSection(
 ) {
     SectionTitle("我的信息")
     SettingsCard {
+        // 名字、修改名称（铅笔）、修改密码 同一行
         Row(
             Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
@@ -68,20 +67,8 @@ fun ProfileSection(
                     tint = MaterialTheme.colorScheme.primary
                 )
             }
-        }
-
-        Spacer(Modifier.height(6.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            OutlinedButton(onClick = onChangePassword) { Text("修改密码") }
-            Spacer(Modifier.width(8.dp))
-            OutlinedButton(onClick = onLogout) { Text("退出登录") }
-            Spacer(Modifier.width(8.dp))
-            Text(
-                if (hasPassword) "已设置密码" else "未设置密码",
-                style = MaterialTheme.typography.labelSmall,
-                color = if (hasPassword) MaterialTheme.colorScheme.onSurfaceVariant
-                else MaterialTheme.colorScheme.error
-            )
+            // 修改密码
+            TextButton(onClick = onChangePassword) { Text("修改密码") }
         }
     }
 }

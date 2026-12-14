@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.Log
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.net.HttpURLConnection
@@ -47,16 +48,27 @@ object GiteeClient {
      * 策略：先用用户令牌（若已填）→ 失败则用匿名 → 仍失败则用内置兜底令牌。
      * Gitee 匿名 API 限流较严，会返回 403，内置令牌可绕过。
      */
+    /**
+     * 检查更新。
+     *
+     * 用的是 **releases 列表接口**而不是 latest 接口 ——
+     * 因为 latest 只返回最新发布的那一个。若最新的是内测版（v0.0.1.11），
+     * 普通用户在 latest 里拿不到正式版（v0.0.1.9）。
+     * 列表接口能同时看到所有版本，再按用户是否加入内测筛选。
+     *
+     * @param beta 是否加入内测。true 时所有版本都算；false 时只认 A.B.C.0
+     */
     suspend fun checkUpdate(
         owner: String,
         repo: String,
         token: String,
-        currentVersion: String
+        currentVersion: String,
+        beta: Boolean = false
     ): CheckResult = withContext(Dispatchers.IO) {
         if (owner.isBlank() || repo.isBlank()) {
             return@withContext CheckResult(false, null, currentVersion, "未配置 Gitee 仓库")
         }
-        val url = "https://gitee.com/api/v5/repos/$owner/$repo/releases/latest"
+        val url = "https://gitee.com/api/v5/repos/$owner/$repo/releases?per_page=50"
 
         // 按优先级尝试各凭据：用户令牌 → 匿名 → 内置兜底令牌
         val attempts = buildList {
@@ -70,9 +82,25 @@ object GiteeClient {
         var lastError: String? = null
         for (t in attempts) {
             try {
-                val obj = JSONObject(get(url, t))
-                val latest = obj.toReleaseInfo(owner, repo)
-                val hasUpdate = compareVersion(latest.tagName, currentVersion) > 0
+                val body = get(url, t)
+                val arr = JSONArray(body)
+                // 收集所有 Release 的 tag
+                val releases = ArrayList<ReleaseInfo>()
+                for (i in 0 until arr.length()) {
+                    val obj = arr.getJSONObject(i)
+                    // 草稿不参与
+                    if (obj.optBoolean("draft", false)) continue
+                    releases.add(obj.toReleaseInfo(owner, repo))
+                }
+                // 按版本规则挑出该用户可见的最新版本
+                val visibleTag = VersionRule.pickLatest(
+                    releases.map { it.tagName },
+                    beta
+                )
+                val latest = releases.firstOrNull { it.tagName == visibleTag }
+                    ?: return@withContext CheckResult(false, null, currentVersion, null)
+
+                val hasUpdate = VersionRule.compare(latest.tagName, currentVersion) > 0
                 return@withContext CheckResult(hasUpdate, latest, currentVersion, null)
             } catch (e: Exception) {
                 lastError = e.message ?: "网络异常"

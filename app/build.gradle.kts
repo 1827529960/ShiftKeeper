@@ -17,9 +17,9 @@ android {
         minSdk = 24
         targetSdk = 34
         // 版本号规则 A.B.C.D：A 大版本 / B 小版本 / C 修复 / D 测试序号
-        // 0.0.1.10 = 小版本 0.0.1 的第 10 个修复（导航层级、响铃、忘记密码、常驻三级页）
-        versionCode = 10110
-        versionName = "0.0.1.10"
+        // 0.0.1.11 = 小版本 0.0.1 的第 11 个修复（内测通道、真实广告位、班次同页）
+        versionCode = 10111
+        versionName = "0.0.1.11"
 
         // 友盟+ 广告 SDK AppKey（智能变现 U-AppWin）
         buildConfigField("String", "UMENG_APP_KEY", "\"6b1e20e476a4c90049befa0c\"")
@@ -88,6 +88,9 @@ dependencies {
     implementation("androidx.compose.material:material-icons-extended")
 
     implementation("androidx.work:work-runtime-ktx:2.10.0")
+
+    // 单元测试：版本规则等核心逻辑的回归保障
+    testImplementation("junit:junit:4.13.2")
 
     // 友盟+ 广告 SDK（智能变现 U-AppWin）
     // common 负责基础配置与设备信息，union 为广告聚合 SDK

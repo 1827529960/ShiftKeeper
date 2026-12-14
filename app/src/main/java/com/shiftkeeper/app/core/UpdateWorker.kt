@@ -37,7 +37,8 @@ class UpdateCheckWorker(
             owner = BuiltInConfig.GITEE_OWNER,
             repo = BuiltInConfig.GITEE_REPO,
             token = "",
-            currentVersion = VersionSpec.VERSION_NAME
+            currentVersion = VersionSpec.VERSION_NAME,
+            beta = config.joinBeta
         )
 
         result.error?.let {

@@ -111,7 +111,6 @@ fun AppRoot(app: ShiftKeeperApp) {
     var checkingUpdate by remember { mutableStateOf(false) }
     var showUnlock by remember { mutableStateOf(false) }
     var unlockError by remember { mutableStateOf("") }
-    var showForgotHelp by remember { mutableStateOf(false) }
 
     val config by app.store.config.collectAsState()
     val context = LocalContext.current
@@ -161,7 +160,8 @@ fun AppRoot(app: ShiftKeeperApp) {
             BuiltInConfig.GITEE_OWNER,
             BuiltInConfig.GITEE_REPO,
             "",
-            VersionSpec.VERSION_NAME
+            VersionSpec.VERSION_NAME,
+            beta = config.joinBeta
         )
         if (r.hasUpdate && r.latest != null) {
             val today = java.time.LocalDate.now().toString()
@@ -219,27 +219,6 @@ fun AppRoot(app: ShiftKeeperApp) {
         return
     }
 
-    if (showForgotHelp) {
-        androidx.compose.material3.AlertDialog(
-            onDismissRequest = { showForgotHelp = false; showUnlock = true },
-            title = { Text("忘记密码") },
-            text = {
-                Text(
-                    "本应用不保存明文密码，忘记后无法自行找回。\n\n" +
-                        "请联系管理员（值班长）在服务端重置你的密码，" +
-                        "重置后会生成一个临时密码。拿到后点「解锁」输入即可登录，" +
-                        "登录后请尽快在「我的信息 → 修改密码」里改成自己的密码。\n\n" +
-                        "如果你是管理员且无法登录，可在服务端管理页面直接重置密码。",
-                    style = MaterialTheme.typography.bodySmall
-                )
-            },
-            confirmButton = {
-                androidx.compose.material3.TextButton(
-                    onClick = { showForgotHelp = false; showUnlock = true }
-                ) { Text("知道了") }
-            }
-        )
-    }
 
     if (showUnlock) {
         UnlockDialog(
@@ -261,11 +240,6 @@ fun AppRoot(app: ShiftKeeperApp) {
                     }
                 }
             },
-            onForgotPassword = {
-                // 隐藏解锁框，改显示找回说明
-                showUnlock = false
-                showForgotHelp = true
-            }
         )
         return
     }
@@ -273,6 +247,13 @@ fun AppRoot(app: ShiftKeeperApp) {
 
     if (showChangePassword) {
         ChangePasswordDialog(
+            showLogout = true,
+            onLogout = {
+                showChangePassword = false
+                AuthManager.logout(context)
+                app.logger.log("Auth", "用户退出登录")
+                showUnlock = true
+            },
             onDismiss = { showChangePassword = false },
             onConfirm = { oldPwd, newPwd ->
                 showChangePassword = false
@@ -392,12 +373,11 @@ fun AppRoot(app: ShiftKeeperApp) {
 
             is Screen.ShiftTimeEditor -> {
                 BackHandler { nav.pop() }
-                val shift = config.shiftTypes.firstOrNull { it.id == screen.shiftId }
-                if (shift == null) {
+                if (config.shiftTypes.none { it.id == screen.shiftId }) {
                     LaunchedEffect(Unit) { nav.pop() }
                 } else {
                     ShiftTimeEditorScreen(
-                        shift = shift,
+                        shifts = config.shiftTypes,
                         onBack = { nav.pop() },
                         onSave = { updated ->
                             app.store.update { cfg ->

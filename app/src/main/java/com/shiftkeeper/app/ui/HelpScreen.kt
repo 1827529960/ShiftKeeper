@@ -203,7 +203,7 @@ fun HelpScreen(onBack: () -> Unit) {
                     Spacer(Modifier.height(4.dp))
                     Text(
                         "本应用不保存明文密码，忘记后无法自行找回。" +
-                                "请联系管理员在服务端重置你的密码，拿到临时密码后重新登录，" +
+                                "请联系管理员在服务端重置你的密码，拿到新密码后在解锁框输入即可，" +
                                 "登录后请尽快改成自己的密码。",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -217,6 +217,23 @@ fun HelpScreen(onBack: () -> Unit) {
                     Bullet("也可在「设置 → 更新与反馈」手动点「检查更新」")
                     Bullet("发现问题点「发邮件反馈」，诊断信息与最近 3 天日志会自动填好")
                     Bullet("没有邮件应用时，点「复制日志」把内容复制到剪贴板，手动发到微信等")
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        "关于内测",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Medium
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        "版本号有两种：\n" +
+                                "· 正式版（如 0.0.2.0）—— 所有人都会收到更新\n" +
+                                "· 内测版（如 0.0.2.1、0.0.1.11）—— 只有在" +
+                                "「更新与反馈」里勾选了「加入内测」的人才会收到\n\n" +
+                                "所以如果你一直收不到某个版本，可以在" +
+                                "「更新与反馈 → 加入内测」里打开，之后每个版本都会提醒你。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
 

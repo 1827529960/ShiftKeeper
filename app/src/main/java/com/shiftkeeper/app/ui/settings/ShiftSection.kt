@@ -48,7 +48,7 @@ fun ShiftSection(
     config: AppConfig,
     onApplyPreset: (ShiftPresets.Preset) -> Unit,
     /** 进入班次时间编辑页（三级） */
-    onEditShift: (ShiftType) -> Unit
+    onOpenShiftTime: () -> Unit
 ) {
     SectionTitle("班次")
     SettingsCard {
@@ -98,24 +98,31 @@ fun ShiftSection(
 
         SettingsDivider()
 
-        Text(
-            "各班次时间",
-            style = MaterialTheme.typography.bodyMedium,
-            fontWeight = FontWeight.Medium
-        )
-        Text(
-            "白班、中班、前夜、后夜、检修的时间都能单独调整",
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        Spacer(Modifier.height(6.dp))
-
-        if (config.shiftTypes.isEmpty()) {
-            EmptyHint("没有班次定义")
-        }
-
-        config.shiftTypes.forEach { shift ->
-            ShiftTimeRow(shift = shift, onClick = { onEditShift(shift) })
+        // 六个班次的时间统一在三级页里设置，这里只留入口
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clickable { onOpenShiftTime() }
+                .padding(vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    "班次时间",
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = FontWeight.Medium
+                )
+                Text(
+                    summaryOf(config.shiftTypes),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Icon(
+                Icons.Filled.ChevronRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
     }
 }
@@ -167,6 +174,17 @@ private fun ShiftTimeRow(
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.size(18.dp)
         )
+    }
+}
+
+/**
+ * 生成班次时间摘要，如「白 08:00-20:00 · 中 16:00-24:00 · …」
+ */
+private fun summaryOf(shifts: List<ShiftType>): String {
+    if (shifts.isEmpty()) return "没有班次定义"
+    return shifts.joinToString(" · ") { s ->
+        if (s.kind == ShiftKind.REST) "${s.name}—"
+        else "${s.name} ${minuteToText(s.startMinute)}-${minuteToText(s.endMinute)}"
     }
 }
 

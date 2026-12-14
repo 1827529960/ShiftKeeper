@@ -1,6 +1,7 @@
 package com.shiftkeeper.app.ui.dialogs
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -24,8 +25,11 @@ import androidx.compose.ui.unit.dp
  */
 @Composable
 fun ChangePasswordDialog(
+    /** 是否提供「退出登录」入口 */
+    showLogout: Boolean = false,
     onDismiss: () -> Unit,
-    onConfirm: (oldPassword: String, newPassword: String) -> Unit
+    onConfirm: (oldPassword: String, newPassword: String) -> Unit,
+    onLogout: () -> Unit = {}
 ) {
     var oldText by remember { mutableStateOf("") }
     var newText by remember { mutableStateOf("") }
@@ -94,7 +98,12 @@ fun ChangePasswordDialog(
             }) { Text("确定") }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("取消") }
+            Row {
+                if (showLogout) {
+                    TextButton(onClick = onLogout) { Text("退出登录") }
+                }
+                TextButton(onClick = onDismiss) { Text("取消") }
+            }
         }
     )
 }

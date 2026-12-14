@@ -87,6 +87,7 @@ fun SettingsScreen(
     var showClearDialog by remember { mutableStateOf(false) }
     var showResetDialog by remember { mutableStateOf(false) }
     var showBackgroundTip by remember { mutableStateOf(false) }
+    var showBetaWarning by remember { mutableStateOf(false) }
     var pendingRelease by remember { mutableStateOf<GiteeClient.ReleaseInfo?>(null) }
     var checking by remember { mutableStateOf(false) }
     var statusMessage by remember { mutableStateOf("") }
@@ -171,7 +172,11 @@ fun SettingsScreen(
                     }
                     logger.log("Shift", "应用倒班预设：${preset.name}")
                 },
-                onEditShift = onEditShift
+                onOpenShiftTime = {
+                    // 进入三级页：六个班次都在一页里
+                    val first = config.shiftTypes.firstOrNull()
+                    if (first != null) onEditShift(first)
+                }
             )
 
             // ===== 提醒（班次提醒 + 我的闹钟）=====
@@ -189,6 +194,15 @@ fun SettingsScreen(
 
             // ===== 更新与反馈 =====
             UpdateSection(
+                joinBeta = config.joinBeta,
+                onJoinBetaChange = { checked ->
+                    if (checked) {
+                        // 勾选时先弹告警，确认后才生效
+                        showBetaWarning = true
+                    } else {
+                        applyConfig { it.copy(joinBeta = false) }
+                    }
+                },
                 onCheckNow = {
                     checking = true
                     statusMessage = "检查中…"
@@ -197,7 +211,8 @@ fun SettingsScreen(
                             com.shiftkeeper.app.core.BuiltInConfig.GITEE_OWNER,
                             com.shiftkeeper.app.core.BuiltInConfig.GITEE_REPO,
                             "",
-                            VersionSpec.VERSION_NAME
+                            VersionSpec.VERSION_NAME,
+                            beta = config.joinBeta
                         )
                         checking = false
                         statusMessage = when {
@@ -293,6 +308,40 @@ fun SettingsScreen(
                         }
                     }
                 }
+            }
+        )
+    }
+
+    if (showBetaWarning) {
+        AlertDialog(
+            onDismissRequest = { showBetaWarning = false },
+            title = { Text("加入内测") },
+            text = {
+                Column {
+                    Text(
+                        "内测版是开发中的版本，可能存在未修复的问题。" +
+                                "开启后你会收到每一个测试版本，" +
+                                "包括还不稳定的中间版本（A.B.C.D 中 D 不为 0 的那些）。",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        "建议：先把当前版本用顺手了再加入内测，" +
+                                "遇到问题欢迎在反馈里告诉我们。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            },
+            confirmButton = {
+                Button(onClick = {
+                    showBetaWarning = false
+                    applyConfig { it.copy(joinBeta = true) }
+                    logger.log("Update", "已加入内测")
+                }) { Text("确认加入") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showBetaWarning = false }) { Text("再想想") }
             }
         )
     }
