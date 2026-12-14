@@ -40,6 +40,13 @@ object AdManager {
             // 隐私合规预初始化（用户同意隐私协议前调用）
             UMConfigure.preInit(context, appKey, channel)
             if (privacyGranted(context)) {
+                // 已经同意过的用户也要补报一次隐私授权，
+                // 否则 SDK 会一直提示「未调用隐私授权API」，影响广告请求
+                runCatching {
+                    UMConfigure.submitPolicyGrantResult(context, true)
+                }.onFailure {
+                    android.util.Log.w(TAG, "补报隐私授权失败", it)
+                }
                 doInit(context, appKey, channel)
             }
         } catch (e: Throwable) {
@@ -70,6 +77,37 @@ object AdManager {
         } catch (e: Throwable) {
             android.util.Log.w(TAG, "友盟广告初始化失败", e)
         }
+    }
+
+    /**
+     * 把友盟错误码翻译成人能看懂的话，写进日志。
+     *
+     * 官方错误码见：
+     * https://developer.umeng.com/docs/119267/detail/2922351
+     */
+    private fun explainError(code: Int, message: String): String = when (code) {
+        1000 -> "媒体不允许该地域"
+        1001 -> "媒体不允许该设备"
+        1002 -> "媒体不允许的时间段"
+        1003 -> "设备广告填充次数达到上限"
+        1004 -> "广告填充时间间隔过短（同一广告主最短间隔：Banner 10 分钟）"
+        1005 -> "应用广告填充次数达到上限"
+        1006 -> "没有拿到设备标识 zid（模拟器缺少 x86_64 的 libumeng-spy.so 时会这样；真机正常）"
+        1007 -> "不允许媒体请求广告，需在友盟后台确认合作状态已开启"
+        1008 -> "请求编码错误"
+        1009 -> "未能找到合适的广告（该广告位暂无库存）"
+        else -> message
+    }
+
+    /** 记录一次广告加载失败 */
+    private fun logFail(kind: String, slotId: String, message: String) {
+        // 友盟的错误消息形如 {"code":1006,"msg":"无效的ID"}
+        val code = Regex("\"code\"\\s*:\\s*(\\d+)").find(message)
+            ?.groupValues?.get(1)?.toIntOrNull() ?: 0
+        android.util.Log.w(
+            TAG,
+            "$kind 加载失败 slot=$slotId code=$code ${explainError(code, message)}"
+        )
     }
 
     /** 设置个性化推荐开关 */
@@ -148,7 +186,7 @@ object AdManager {
                     override fun onSuccess(type: UMUnionApi.AdType, display: UMSplashAD) = Unit
 
                     override fun onFailure(type: UMUnionApi.AdType, message: String) {
-                        android.util.Log.i(TAG, "开屏广告加载失败：$message")
+                        logFail("开屏广告", slotId, message)
                         onDismiss()
                     }
 
@@ -176,7 +214,7 @@ object AdManager {
                     }
 
                     override fun onRenderFailure(type: UMUnionApi.AdType, message: String) {
-                        android.util.Log.i(TAG, "开屏广告渲染失败：$message")
+                        logFail("开屏广告渲染", slotId, message)
                         onDismiss()
                     }
                 },
@@ -203,7 +241,7 @@ object AdManager {
                     override fun onSuccess(type: UMUnionApi.AdType, display: UMUnionApi.AdDisplay) = Unit
 
                     override fun onFailure(type: UMUnionApi.AdType, message: String) {
-                        android.util.Log.i(TAG, "插屏广告加载失败：$message")
+                        logFail("插屏广告", slotId, message)
                     }
 
                     override fun onRenderSuccess(type: UMUnionApi.AdType, display: UMUnionApi.AdDisplay) {
@@ -221,7 +259,7 @@ object AdManager {
                     }
 
                     override fun onRenderFailure(type: UMUnionApi.AdType, message: String) {
-                        android.util.Log.i(TAG, "插屏广告渲染失败：$message")
+                        logFail("插屏广告渲染", slotId, message)
                     }
                 }
             )
@@ -251,10 +289,12 @@ object AdManager {
         try {
             val config = buildConfig(slotId)
             val listener = object : UMUnionApi.AdRenderListener<UMNativeAD> {
-                override fun onSuccess(type: UMUnionApi.AdType, display: UMNativeAD) = Unit
+                override fun onSuccess(type: UMUnionApi.AdType, display: UMNativeAD) {
+                    android.util.Log.i(TAG, "原生广告请求成功 slot=$slotId")
+                }
 
                 override fun onFailure(type: UMUnionApi.AdType, message: String) {
-                    android.util.Log.i(TAG, "原生广告加载失败：$message")
+                    logFail("原生广告", slotId, message)
                     onFailed(message)
                 }
 
@@ -267,7 +307,7 @@ object AdManager {
                 }
 
                 override fun onRenderFailure(type: UMUnionApi.AdType, message: String) {
-                    android.util.Log.i(TAG, "原生广告渲染失败：$message")
+                    logFail("原生广告渲染", slotId, message)
                     onFailed(message)
                 }
             }
@@ -323,7 +363,7 @@ object AdManager {
                     override fun onSuccess(type: UMUnionApi.AdType, display: UMRewardAD) = Unit
 
                     override fun onFailure(type: UMUnionApi.AdType, message: String) {
-                        android.util.Log.i(TAG, "激励广告加载失败：$message")
+                        logFail("激励广告", slotId, message)
                     }
 
                     override fun onRenderSuccess(type: UMUnionApi.AdType, display: UMRewardAD) {
@@ -346,7 +386,7 @@ object AdManager {
                     }
 
                     override fun onRenderFailure(type: UMUnionApi.AdType, message: String) {
-                        android.util.Log.i(TAG, "激励广告渲染失败：$message")
+                        logFail("激励广告渲染", slotId, message)
                     }
                 }
             )

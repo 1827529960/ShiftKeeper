@@ -22,9 +22,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.shiftkeeper.app.core.AppConfig
+import android.app.Activity
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.runtime.LaunchedEffect
+import com.shiftkeeper.app.core.AdManager
 import com.shiftkeeper.app.core.BuiltInConfig
 import com.shiftkeeper.app.core.ReminderStatus
 import com.shiftkeeper.app.core.ScheduleEngine
+import kotlinx.coroutines.delay
+import com.shiftkeeper.app.ui.BannerAdSlot
 import com.shiftkeeper.app.ui.FeedAdCard
 import com.shiftkeeper.app.ui.CalendarView
 import java.time.LocalDate
@@ -42,6 +48,18 @@ fun HomeScreen(
 ) {
     val today = remember { LocalDate.now() }
     val now = remember { LocalDateTime.now() }
+
+    // 插屏广告：进入首页 8 秒后展示一次，避免打断刚打开时的操作
+    val activity = LocalContext.current as? Activity
+    LaunchedEffect(config.privacyAccepted) {
+        if (config.privacyAccepted && activity != null) {
+            delay(8000)
+            AdManager.showInterstitial(
+                activity = activity,
+                slotId = BuiltInConfig.AD_SLOT_INTERSTITIAL
+            )
+        }
+    }
 
     // 用户在日历上选中的日期；null 表示跟随今天
     var selectedDate by remember { mutableStateOf<LocalDate?>(null) }
@@ -111,6 +129,15 @@ fun HomeScreen(
             FeedAdCard(
                 slotId = BuiltInConfig.AD_SLOT_FEED,
                 enabled = config.privacyAccepted
+            )
+        }
+
+        // Banner 广告位
+        item {
+            BannerAdSlot(
+                slotId = BuiltInConfig.AD_SLOT_BANNER,
+                enabled = config.privacyAccepted,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
             )
         }
 

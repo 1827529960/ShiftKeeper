@@ -69,6 +69,8 @@ fun ProfileSection(
             }
             // 修改密码
             TextButton(onClick = onChangePassword) { Text("修改密码") }
+            // 退出登录
+            TextButton(onClick = onLogout) { Text("退出登录") }
         }
     }
 }

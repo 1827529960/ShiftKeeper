@@ -192,6 +192,7 @@ fun HelpScreen(onBack: () -> Unit) {
                     )
                     Spacer(Modifier.height(6.dp))
                     Bullet("随时可在「设置 → 我的信息」里改名称、改密码、退出登录")
+                    Bullet("设置一次密码后就一直保持登录，不会每次打开都要输入")
                     Bullet("职位由管理员在服务端维护，应用自动获取")
                     Bullet("换场站时点「设置 → 数据与隐私 → 清除所有本地数据」即可重新开始")
                     Spacer(Modifier.height(10.dp))

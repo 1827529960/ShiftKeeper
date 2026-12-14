@@ -46,7 +46,6 @@ import com.shiftkeeper.app.core.VersionSpec
 import com.shiftkeeper.app.ui.dialogs.ChangePasswordDialog
 import com.shiftkeeper.app.ui.dialogs.CycleEditorDialog
 import com.shiftkeeper.app.ui.dialogs.ProfileDialog
-import com.shiftkeeper.app.ui.dialogs.UnlockDialog
 import com.shiftkeeper.app.ui.home.HomeScreen
 import com.shiftkeeper.app.ui.settings.BackgroundGuideScreen
 import com.shiftkeeper.app.ui.settings.BrandDetailScreen
@@ -109,8 +108,8 @@ fun AppRoot(app: ShiftKeeperApp) {
     var showChangePassword by remember { mutableStateOf(false) }
     var pendingRelease by remember { mutableStateOf<GiteeClient.ReleaseInfo?>(null) }
     var checkingUpdate by remember { mutableStateOf(false) }
-    var showUnlock by remember { mutableStateOf(false) }
-    var unlockError by remember { mutableStateOf("") }
+    // 开屏广告：每次冷启动展示一次
+    var showSplashAd by remember { mutableStateOf(true) }
 
     val config by app.store.config.collectAsState()
     val context = LocalContext.current
@@ -136,22 +135,31 @@ fun AppRoot(app: ShiftKeeperApp) {
         return
     }
 
-    // 首次安装或版本更新后采集称呼与职位
-    LaunchedEffect(config.profileConfirmed, config.profile.lastSeenVersion) {
-        val needProfile = !config.profileConfirmed ||
-            (config.profile.lastSeenVersion.isNotBlank() &&
-                config.profile.lastSeenVersion != VersionSpec.VERSION_NAME)
-        if (needProfile) showProfile = true
+    // 开屏广告：隐私同意后才展示，加载失败或超时自动放行
+    if (showSplashAd && config.privacyAccepted) {
+        val activity = context as? ComponentActivity
+        if (activity == null) {
+            showSplashAd = false
+        } else {
+            com.shiftkeeper.app.ui.SplashAdHost(
+                activity = activity,
+                slotId = com.shiftkeeper.app.core.BuiltInConfig.AD_SLOT_SPLASH,
+                onFinished = { showSplashAd = false }
+            )
+            return
+        }
+    }
+
+    // 仅首次安装时采集称呼与密码。
+    // 版本升级不清数据，直接沿用老版本的资料，不再重复询问。
+    LaunchedEffect(config.profileConfirmed) {
+        if (!config.profileConfirmed) showProfile = true
     }
 
     // 恢复登录态（token 与本地密码摘要）
     LaunchedEffect(Unit) {
         AuthManager.restore(context)
         SyncCoordinator.start(context, app)
-        // 之前退出过登录：进 App 时要求解锁
-        if (!AuthManager.isLoggedIn() && AuthManager.hasLocalLogin) {
-            showUnlock = true
-        }
     }
 
     // 自动检查更新：强制常开。发现新版本时，当天首次打开才弹窗
@@ -220,29 +228,6 @@ fun AppRoot(app: ShiftKeeperApp) {
     }
 
 
-    if (showUnlock) {
-        UnlockDialog(
-            displayName = config.profile.displayName,
-            errorMessage = unlockError,
-            onDismiss = { showUnlock = false; unlockError = "" },
-            onUnlock = { pwd ->
-                kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
-                    val resp = AuthManager.login(
-                        context, SyncCoordinator.currentEndpoint(),
-                        config.profile.displayName, config.profile.positionId, pwd
-                    )
-                    if (resp.ok) {
-                        unlockError = ""
-                        showUnlock = false
-                        app.logger.log("Auth", "解锁成功")
-                    } else {
-                        unlockError = resp.message.ifBlank { "密码错误" }
-                    }
-                }
-            },
-        )
-        return
-    }
 
 
     if (showChangePassword) {
@@ -250,9 +235,9 @@ fun AppRoot(app: ShiftKeeperApp) {
             showLogout = true,
             onLogout = {
                 showChangePassword = false
-                AuthManager.logout(context)
+                AuthManager.clearAccount(context)
+                app.store.update { it.copy(profileConfirmed = false) }
                 app.logger.log("Auth", "用户退出登录")
-                showUnlock = true
             },
             onDismiss = { showChangePassword = false },
             onConfirm = { oldPwd, newPwd ->
@@ -342,10 +327,10 @@ fun AppRoot(app: ShiftKeeperApp) {
                     positionName = config.profile.positionName,
                     onChangePassword = { showChangePassword = true },
                     onLogout = {
-                        // 退出登录：清掉 token 与本地摘要，但保留称呼与职位
-                        AuthManager.logout(context)
+                        // 退出登录：清除本地账号与登录态，保留排班数据
+                        AuthManager.clearAccount(context)
+                        app.store.update { it.copy(profileConfirmed = false) }
                         app.logger.log("Auth", "用户退出登录")
-                        showUnlock = true
                     }
                 )
             }
