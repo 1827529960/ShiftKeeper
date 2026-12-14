@@ -245,14 +245,18 @@ fun HelpScreen(onBack: () -> Unit) {
                     Bullet("那里会写明具体原因（如 1006 拿不到设备标识、1009 无库存）")
                     Spacer(Modifier.height(6.dp))
                     Text(
-                        "填友盟后台测试设备需要 aaid / imei / oaid，",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        "想加测试设备？按这几步走：",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Medium
                     )
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        "这些值在「复制日志」的开头就能看到（设备标识一节），" +
-                                "直接照抄填进后台即可。",
+                        "1. 先在系统里打开「广告标识」：小米是 设置 → 隐私与安全 → " +
+                                "广告服务 → 广告标识管理，把「倒班助手」打开。\n" +
+                                "2. 重启应用，点「复制日志」，开头「设备标识」一节里" +
+                                "oaid 与 android_id 就有值了\n" +
+                                "3. 把 oaid 填进友盟后台的测试设备\n" +
+                                "4. 剩下的是平台侧的事：找友盟运营确认广告位库存与投放配置",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

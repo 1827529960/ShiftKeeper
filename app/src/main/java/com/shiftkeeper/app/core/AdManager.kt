@@ -189,6 +189,17 @@ object AdManager {
     }
 
     /**
+     * 打印友盟 SDK 实际使用的设备标识。
+     *
+     * SDK 内部读到的标识可能比我们直接读到的更多
+     *（它有更完整的厂商适配），所以这个最接近广告请求实际携带的值。
+     */
+    private fun logDeviceIdInfo(context: android.content.Context) {
+        val zid = DeviceIdentifiers.readUmengZid(context)
+        log("Ad", "本次请求携带的设备标识 zid=$zid")
+    }
+
+    /**
      * 判断某个错误是否值得重试。
      *
      * 1006（没拿到 zid）多半是**时序问题**：zid 由 UMConfigure.init 异步采集，
@@ -305,6 +316,7 @@ object AdManager {
         }
         try {
             val config = buildConfig(slotId)
+            logDeviceIdInfo(activity)
             UMUnionSdk.loadSplashAd(
                 config,
                 object : UMUnionApi.AdRenderListener<UMSplashAD> {
@@ -421,6 +433,7 @@ object AdManager {
         }
         try {
             val config = buildConfig(slotId)
+            appContext?.let { logDeviceIdInfo(it) }
             val listener = object : UMUnionApi.AdRenderListener<UMNativeAD> {
                 override fun onSuccess(type: UMUnionApi.AdType, display: UMNativeAD) {
                     logOk("原生广告", slotId)
