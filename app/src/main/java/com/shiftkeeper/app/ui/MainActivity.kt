@@ -135,21 +135,6 @@ fun AppRoot(app: ShiftKeeperApp) {
         return
     }
 
-    // 开屏广告：隐私同意后才展示，加载失败或超时自动放行
-    if (showSplashAd && config.privacyAccepted) {
-        val activity = context as? ComponentActivity
-        if (activity == null) {
-            showSplashAd = false
-        } else {
-            com.shiftkeeper.app.ui.SplashAdHost(
-                activity = activity,
-                slotId = com.shiftkeeper.app.core.BuiltInConfig.AD_SLOT_SPLASH,
-                onFinished = { showSplashAd = false }
-            )
-            return
-        }
-    }
-
     // 仅首次安装时采集称呼与密码。
     // 版本升级不清数据，直接沿用老版本的资料，不再重复询问。
     LaunchedEffect(config.profileConfirmed) {
@@ -303,6 +288,12 @@ fun AppRoot(app: ShiftKeeperApp) {
         modifier = Modifier.fillMaxSize(),
         color = MaterialTheme.colorScheme.background
     ) {
+        // 开屏广告作为覆盖层显示。
+        // 这里不用早退（return）—— Compose 中早退会让不同分支的
+        // remember 槽位错位，导致首页的状态与广告分支串味。
+        androidx.compose.foundation.layout.Box(
+            Modifier.fillMaxSize()
+        ) {
         // ===== 多级页面 =====
         when (val screen = nav.current) {
             is Screen.Settings -> {
@@ -404,6 +395,19 @@ fun AppRoot(app: ShiftKeeperApp) {
                     )
                 }
             }
+        }
+
+        // 开屏广告覆盖层：加载失败或超时会自动移除
+        if (showSplashAd && config.privacyAccepted) {
+            val activity = context as? ComponentActivity
+            if (activity != null) {
+                com.shiftkeeper.app.ui.SplashAdHost(
+                    activity = activity,
+                    slotId = com.shiftkeeper.app.core.BuiltInConfig.AD_SLOT_SPLASH,
+                    onFinished = { showSplashAd = false }
+                )
+            }
+        }
         }
     }
 }

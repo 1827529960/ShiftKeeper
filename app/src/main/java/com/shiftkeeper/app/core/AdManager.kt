@@ -147,8 +147,45 @@ object AdManager {
         1006 -> "没有拿到设备标识 zid（模拟器缺少 x86_64 的 libumeng-spy.so 时会这样；真机正常）"
         1007 -> "不允许媒体请求广告，需在友盟后台确认合作状态已开启"
         1008 -> "请求编码错误"
-        1009 -> "未能找到合适的广告（该广告位暂无库存）"
+        1009 -> "该广告位当前没有可展示的广告（正常现象，等库存或换广告位）"
         else -> message
+    }
+
+    /**
+     * 各广告位上次请求的时刻（毫秒）。
+     *
+     * 友盟对同一广告主的展示间隔有频控（官方说明：banner 间隔 10 分钟，
+     * 浮窗 10 分钟，通知栏 120 分钟），请求太频繁会命中频控而返回
+     * 1004/1005/1009。请求前先节流，避免白白消耗请求配额。
+     */
+    private val lastRequestAt = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
+    /** 各广告位的最小请求间隔（毫秒） */
+    private fun minInterval(slotId: String): Long = when (slotId) {
+        BuiltInConfig.AD_SLOT_BANNER -> 10 * 60 * 1000L   // 10 分钟
+        BuiltInConfig.AD_SLOT_SPLASH -> 3 * 60 * 1000L    // 3 分钟
+        BuiltInConfig.AD_SLOT_INTERSTITIAL -> 3 * 60 * 1000L
+        else -> 2 * 60 * 1000L
+    }
+
+    /**
+     * 节流判断：距上次请求不足最小间隔就跳过。
+     *
+     * @return true 表示可以请求
+     */
+    private fun allowRequest(slotId: String): Boolean {
+        val now = System.currentTimeMillis()
+        val last = lastRequestAt[slotId] ?: 0L
+        val gap = minInterval(slotId)
+        if (now - last < gap) {
+            log(
+                "Ad",
+                "slot=$slotId 距上次请求不足 ${gap / 60000} 分钟，本次跳过"
+            )
+            return false
+        }
+        lastRequestAt[slotId] = now
+        return true
     }
 
     /**
@@ -262,6 +299,10 @@ object AdManager {
             onDismiss()
             return
         }
+        if (!allowRequest(slotId)) {
+            onDismiss()
+            return
+        }
         try {
             val config = buildConfig(slotId)
             UMUnionSdk.loadSplashAd(
@@ -316,6 +357,7 @@ object AdManager {
 
     /** 插屏广告：加载后就绪则立即展示 */
     fun showInterstitial(activity: Activity, slotId: String) {
+        if (!allowRequest(slotId)) return
         if (slotId.isBlank()) return
         try {
             val config = buildConfig(slotId)
@@ -371,6 +413,10 @@ object AdManager {
     ) {
         if (slotId.isBlank()) {
             onFailed("广告位ID未配置")
+            return
+        }
+        if (!allowRequest(slotId)) {
+            onFailed("请求间隔过短，本次跳过")
             return
         }
         try {

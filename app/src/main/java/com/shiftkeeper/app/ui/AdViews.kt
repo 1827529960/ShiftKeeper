@@ -93,6 +93,7 @@ fun FeedAdCard(
         // 否则太早请求会拿不到 zid 而返回 1006。
         val job = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main).launch {
             kotlinx.coroutines.delay(3000)
+            android.util.Log.i("AdManager", "信息流 准备请求 slot=$slotId enabled=$enabled")
             AdManager.loadNative(
                 slotId = slotId,
                 isFeed = true,
@@ -158,6 +159,7 @@ fun BannerAdSlot(
     DisposableEffect(slotId, enabled) {
         val job = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main).launch {
             kotlinx.coroutines.delay(4000)
+            android.util.Log.i("AdManager", "Banner 准备请求 slot=$slotId enabled=$enabled")
             AdManager.loadNative(
                 slotId = slotId,
                 isFeed = false,

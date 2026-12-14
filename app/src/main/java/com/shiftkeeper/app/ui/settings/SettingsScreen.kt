@@ -192,9 +192,6 @@ fun SettingsScreen(
             // ===== 常驻后台 =====
             BackgroundGuideSection(onOpenDetail = onOpenBackgroundGuide)
 
-            // ===== 广告诊断 =====
-            AdDiagnosticSection()
-
             // ===== 更新与反馈 =====
             UpdateSection(
                 joinBeta = config.joinBeta,
