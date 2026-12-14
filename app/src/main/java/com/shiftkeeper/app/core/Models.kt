@@ -145,9 +145,14 @@ data class AppConfig(
     /** 尚未到点的自定义闹钟，按时间升序 */
     val pendingCustomAlarms: List<CustomAlarm>
         get() = customAlarms.sortedBy { it.triggerAt }
-    /** 可选职位（仅启用项） */
+    /**
+     * 可选职位（仅启用项，且排除管理员）。
+     *
+     * 管理员由服务端按姓名指定并直接授予全部权限，
+     * 不作为可选项出现在普通用户的职位列表里。
+     */
     val enabledPositions: List<Position>
-        get() = positions.filter { it.enabled }.sortedBy { it.order }
+        get() = positions.filter { it.enabled && it.id != POSITION_ADMIN }.sortedBy { it.order }
 }
 
 /**
@@ -173,6 +178,25 @@ object BuiltInConfig {
      * 再修改此处即可。功能仅限「读取 Release」与「提交 Issue」。
      */
     const val GITEE_FALLBACK_TOKEN = "00a859b4da64f0f26321b735403357a0"
+
+    /**
+     * 友盟广告位 ID。
+     *
+     * 写死在代码里，不给用户填写入口 —— 广告位属于应用配置，
+     * 由后台统一管理。
+     *
+     * 按广告类型匹配，勿按数字顺序套用：
+     * - 开屏 Splash        100015508
+     * - 信息流 Feed       100015509
+     * - 插屏 Interstitial  100015510
+     * - Banner            100015511
+     * - 激励互动 Reward    100015512
+     */
+    const val AD_SLOT_SPLASH = "100015508"
+    const val AD_SLOT_FEED = "100015509"
+    const val AD_SLOT_INTERSTITIAL = "100015510"
+    const val AD_SLOT_BANNER = "100015511"
+    const val AD_SLOT_REWARD = "100015512"
 }
 
 /**
@@ -181,9 +205,18 @@ object BuiltInConfig {
  * **只有管理员一个**。值班长等其他职位由服务端下发并维护，
  * 客户端不硬编码，避免与服务端定义不一致。
  */
-val DEFAULT_POSITIONS: List<Position> = listOf(
-    Position(id = "admin", name = "管理员", order = 1, enabled = true)
-)
+/**
+ * 客户端内置职位。
+ *
+ * 刻意留空：**普通用户不应该看到「管理员」**。
+ * 管理员由服务端按姓名指定并授予全部权限，不出现在职位选择列表里；
+ * 其他职位（值长、运行值班员等）也全部由服务端下发。
+ * 服务端还没建立时，用户就是「无职位」状态。
+ */
+val DEFAULT_POSITIONS: List<Position> = emptyList()
+
+/** 管理员职位 id —— 只用于服务端判定，客户端不把它展示给普通用户 */
+const val POSITION_ADMIN = "admin"
 
 /**
  * 内置班次类型。

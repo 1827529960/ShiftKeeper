@@ -114,6 +114,12 @@ fun AppRoot(app: ShiftKeeperApp) {
     val config by app.store.config.collectAsState()
     val context = LocalContext.current
 
+    // 开屏广告：每次冷启动展示一次
+    var showSplashAd by remember { mutableStateOf(true) }
+
+    // 仅选职位弹窗：检测到服务端有可选职位、而当前用户还没有职位时弹出
+    var showPositionPicker by remember { mutableStateOf(false) }
+
     // 首次启动需用户明确同意隐私政策（友盟 SDK 合规要求）
     if (!privacyDecided) {
         PrivacyDialog(
@@ -122,6 +128,7 @@ fun AppRoot(app: ShiftKeeperApp) {
                 app.store.update { it.copy(privacyAccepted = true) }
                 // 用户已同意隐私政策，此时才做友盟 SDK 的正式初始化
                 app.initUmengAfterConsent()
+                showSplashAd = true
             },
             onDecline = {
                 privacyDecided = true
@@ -141,6 +148,17 @@ fun AppRoot(app: ShiftKeeperApp) {
     LaunchedEffect(Unit) {
         AuthManager.restore(context)
         SyncCoordinator.start(context, app)
+    }
+
+    // 服务端职位同步下来之后，如果当前用户还没有职位、且服务端确实提供了
+    // 可选职位（管理员不算可选职位），就弹窗让用户挑一个。
+    // 服务端还没建立时没有职位可选，保持「无职位」状态，不打扰用户。
+    LaunchedEffect(config.enabledPositions, config.profile.positionId, config.profileConfirmed) {
+        val hasChoices = config.enabledPositions.isNotEmpty()
+        val noPosition = config.profile.positionId.isBlank()
+        if (hasChoices && noPosition && config.profileConfirmed && !showProfile && !showPositionPicker) {
+            showPositionPicker = true
+        }
     }
 
     // 自动检查更新：强制常开。发现新版本时，当天首次打开才弹窗
@@ -165,6 +183,22 @@ fun AppRoot(app: ShiftKeeperApp) {
     // 刷新常驻通知（通知栏显示下一次提醒）
     LaunchedEffect(config) {
         ReminderStatus.refreshForeground(context, config)
+    }
+
+    if (showPositionPicker) {
+        ProfileDialog(
+            initial = config.profile,
+            positions = config.enabledPositions,
+            required = false,
+            showPassword = false,
+            hasPassword = AuthManager.hasLocalLogin,
+            positionsOnly = true,
+            onDismiss = { showPositionPicker = false },
+            onSave = { profile, _ ->
+                app.store.update { cfg -> cfg.copy(profile = profile) }
+                showPositionPicker = false
+            }
+        )
     }
 
     if (showProfile) {
@@ -284,11 +318,23 @@ fun AppRoot(app: ShiftKeeperApp) {
         modifier = Modifier.fillMaxSize(),
         color = MaterialTheme.colorScheme.background
     ) {
+        // 开屏广告作为覆盖层显示。
+        // 这里不用早退（return）—— Compose 中早退会让不同分支的
+        // remember 槽位错位，导致首页的状态与广告分支串味。
         androidx.compose.foundation.layout.Box(
             Modifier.fillMaxSize()
         ) {
         // ===== 多级页面 =====
         when (val screen = nav.current) {
+            is Screen.Admin -> {
+                BackHandler { nav.pop() }
+                com.shiftkeeper.app.ui.admin.AdminScreen(
+                    context = context,
+                    endpoint = com.shiftkeeper.app.core.SyncCoordinator.currentEndpoint(),
+                    token = com.shiftkeeper.app.core.AuthManager.account.token,
+                    onBack = { nav.pop() }
+                )
+            }
             is Screen.Settings -> {
                 BackHandler { nav.pop() }
                 SettingsScreen(
@@ -300,6 +346,9 @@ fun AppRoot(app: ShiftKeeperApp) {
                         editingProfile = true
                         showProfile = true
                     },
+                    onOpenAdmin = if (com.shiftkeeper.app.core.Perms.isAdmin()) {
+                        { nav.push(com.shiftkeeper.app.ui.Screen.Admin) }
+                    } else null,
                     onEditCycle = { cycle ->
                         editingCycleId = cycle?.id
                         showCycleEditor = true
@@ -387,6 +436,18 @@ fun AppRoot(app: ShiftKeeperApp) {
                         modifier = Modifier.padding(padding)
                     )
                 }
+            }
+        }
+
+        // 开屏广告覆盖层：加载失败或超时会自动移除
+        if (showSplashAd && config.privacyAccepted) {
+            val activity = context as? ComponentActivity
+            if (activity != null) {
+                com.shiftkeeper.app.ui.SplashAdHost(
+                    activity = activity,
+                    slotId = com.shiftkeeper.app.core.BuiltInConfig.AD_SLOT_SPLASH,
+                    onFinished = { showSplashAd = false }
+                )
             }
         }
         }

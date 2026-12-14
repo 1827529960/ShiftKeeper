@@ -75,6 +75,8 @@ fun SettingsScreen(
     positionName: String = "",
     onChangePassword: () -> Unit = {},
     onLogout: () -> Unit = {},
+    /** 进入管理员页（仅管理员可见，由上层按权限决定是否传） */
+    onOpenAdmin: (() -> Unit)? = null,
     onOpenBackgroundGuide: () -> Unit = {},
     /** 进入操作说明页（三级） */
     onOpenHelp: () -> Unit = {}
@@ -133,10 +135,12 @@ fun SettingsScreen(
                 positionName = positionName,
                 onEdit = onEditProfile,
                 onChangePassword = onChangePassword,
-                onLogout = onLogout
+                onLogout = onLogout,
+                onOpenAdmin = onOpenAdmin
             )
 
             // ===== 排班周期 =====
+            // 修改排班需要 schedule:write 权限；无权限时只读展示
             ScheduleSection(
                 config = config,
                 onSelect = { id -> applyConfig { it.copy(cycleId = id) } },
@@ -159,10 +163,14 @@ fun SettingsScreen(
                     }
                 },
                 onCreate = { onEditCycle(null) },
-                onEdit = { cycle -> onEditCycle(cycle) }
+                onEdit = { cycle -> onEditCycle(cycle) },
+                canEdit = com.shiftkeeper.app.core.Perms.can(
+                    com.shiftkeeper.app.core.Perms.SCHEDULE_WRITE
+                )
             )
 
             // ===== 班次 =====
+            // 修改班次时间同样属于排班修改
             ShiftSection(
                 config = config,
                 onApplyPreset = { preset ->
@@ -175,7 +183,10 @@ fun SettingsScreen(
                     // 进入三级页：六个班次都在一页里
                     val first = config.shiftTypes.firstOrNull()
                     if (first != null) onEditShift(first)
-                }
+                },
+                canEdit = com.shiftkeeper.app.core.Perms.can(
+                    com.shiftkeeper.app.core.Perms.SCHEDULE_WRITE
+                )
             )
 
             // ===== 提醒（班次提醒 + 我的闹钟）=====
@@ -185,7 +196,10 @@ fun SettingsScreen(
                 onToggleForegroundNotification = { on ->
                     applyConfig { it.copy(showForegroundNotification = on) }
                 },
-                onOpenBackgroundGuide = { showBackgroundTip = true }
+                onOpenBackgroundGuide = { showBackgroundTip = true },
+                canEdit = com.shiftkeeper.app.core.Perms.can(
+                    com.shiftkeeper.app.core.Perms.REMINDER_CONFIG
+                )
             )
 
             // ===== 常驻后台 =====
@@ -240,6 +254,11 @@ fun SettingsScreen(
                     }
                 },
                 onCopyLog = {
+                    // 有崩溃记录时明确提示，便于用户把堆栈发出来
+                    val crashSummary = com.shiftkeeper.app.core.CrashHandler.summary(context)
+                    if (crashSummary.isNotBlank()) {
+                        statusMessage = "已记录崩溃，堆栈就在复制内容的最前面"
+                    }
                     runCatching {
                         val cm = context.getSystemService(
                             android.content.ClipboardManager::class.java

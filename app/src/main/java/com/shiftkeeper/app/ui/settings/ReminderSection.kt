@@ -44,7 +44,9 @@ fun ReminderSection(
     config: AppConfig,
     onAlarmConfigChange: (AppConfig) -> Unit,
     onToggleForegroundNotification: (Boolean) -> Unit,
-    onOpenBackgroundGuide: () -> Unit
+    onOpenBackgroundGuide: () -> Unit,
+    /** 是否允许修改提醒参数（reminder:config 权限） */
+    canEdit: Boolean = true
 ) {
     SectionTitle("提醒")
     SettingsCard {
@@ -57,7 +59,8 @@ fun ReminderSection(
         SettingSwitch(
             title = "启用",
             subtitle = "上班前自动通知",
-            checked = config.alarm.enabled
+            checked = config.alarm.enabled,
+            enabled = canEdit
         ) { v ->
             onAlarmConfigChange(config.copy(alarm = config.alarm.copy(enabled = v)))
             // 打开提醒的同时提醒用户去设置常驻后台，否则可能不响
@@ -129,7 +132,8 @@ fun ReminderSection(
             SettingSwitch(
                 title = "只提醒上班班次",
                 subtitle = "只提醒上班班次，休息不打扰",
-                checked = config.alarm.onlyWorkShifts
+                checked = config.alarm.onlyWorkShifts,
+                enabled = canEdit
             ) { v ->
                 onAlarmConfigChange(config.copy(alarm = config.alarm.copy(onlyWorkShifts = v)))
             }

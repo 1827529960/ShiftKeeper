@@ -48,7 +48,9 @@ fun ShiftSection(
     config: AppConfig,
     onApplyPreset: (ShiftPresets.Preset) -> Unit,
     /** 进入班次时间编辑页（三级） */
-    onOpenShiftTime: () -> Unit
+    onOpenShiftTime: () -> Unit,
+    /** 是否允许修改班次（schedule:write 权限） */
+    canEdit: Boolean = true
 ) {
     SectionTitle("班次")
     SettingsCard {
@@ -68,6 +70,7 @@ fun ShiftSection(
                 val selected = ShiftPresets.matches(config.shiftTypes, preset)
                 FilterChip(
                     selected = selected,
+                    enabled = canEdit,
                     onClick = { onApplyPreset(preset) },
                     label = { Text(preset.name) },
                     leadingIcon = if (selected) {

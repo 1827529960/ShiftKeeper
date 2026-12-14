@@ -306,6 +306,13 @@ class AppLogger(private val context: Context) {
      */
     fun tail(lines: Int = 200): String {
         return try {
+            // 崩溃记录单独附在最前面 —— 用户导出日志时才能看到堆栈
+            val crashFile = java.io.File(logDir, "crash.log")
+            val crashText = try {
+                if (crashFile.exists()) "\n===== 崩溃记录 =====\n" + crashFile.readText() else ""
+            } catch (e: Exception) {
+                ""
+            }
             val files = logDir.listFiles { f ->
                 f.name.startsWith("app-") && f.name.endsWith(".log")
             }?.sortedBy { it.name } ?: return "（无日志）"
@@ -317,8 +324,9 @@ class AppLogger(private val context: Context) {
                 } catch (e: Exception) {
                 }
             }
-            if (all.isEmpty()) "（无日志）"
+            val body = if (all.isEmpty()) "（无日志）"
             else all.takeLast(lines).joinToString("\n")
+            crashText + body
         } catch (e: Exception) {
             "（读取日志失败：${e.message}）"
         }

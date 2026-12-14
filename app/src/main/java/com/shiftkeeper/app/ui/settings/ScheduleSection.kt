@@ -41,7 +41,13 @@ fun ScheduleSection(
     onDelete: (String) -> Unit,
     onAnchorChange: (String, String) -> Unit,
     onCreate: () -> Unit,
-    onEdit: (Cycle) -> Unit
+    onEdit: (Cycle) -> Unit,
+    /**
+     * 是否允许修改排班（schedule:write 权限）。
+     *
+     * 无权限时只读展示：不能新建、修改、删除周期，也不能改周期第一天。
+     */
+    canEdit: Boolean = true
 ) {
     SectionTitle("排班周期")
     SettingsCard {
@@ -69,8 +75,8 @@ fun ScheduleSection(
                         FontWeight.Medium else FontWeight.Normal,
                     modifier = Modifier.weight(1f)
                 )
-                TextButton(onClick = { onEdit(cycle) }) { Text("修改") }
-                TextButton(onClick = { onDelete(cycle.id) }) { Text("删除") }
+                TextButton(onClick = { onEdit(cycle) }, enabled = canEdit) { Text("修改") }
+                TextButton(onClick = { onDelete(cycle.id) }, enabled = canEdit) { Text("删除") }
             }
         }
 
@@ -80,6 +86,7 @@ fun ScheduleSection(
         config.currentCycle?.let { cycle ->
             AnchorEditor(
                 anchorDate = cycle.anchorDate,
+                canEdit = canEdit,
                 onSave = { onAnchorChange(cycle.id, it) }
             )
         }
@@ -90,7 +97,7 @@ fun ScheduleSection(
             Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.End
         ) {
-            TextButton(onClick = onCreate) { Text("新建周期") }
+            TextButton(onClick = onCreate, enabled = canEdit) { Text("新建周期") }
         }
     }
 }
@@ -101,6 +108,7 @@ fun ScheduleSection(
 @Composable
 private fun AnchorEditor(
     anchorDate: String,
+    canEdit: Boolean,
     onSave: (String) -> Unit
 ) {
     var text by remember(anchorDate) { mutableStateOf(anchorDate) }
@@ -131,14 +139,17 @@ private fun AnchorEditor(
             Spacer(Modifier.width(8.dp))
             androidx.compose.material3.Button(
                 onClick = { onSave(text.trim()) },
-                enabled = valid
+                enabled = valid && canEdit
             ) { Text("保存") }
             Spacer(Modifier.width(6.dp))
-            androidx.compose.material3.OutlinedButton(onClick = {
-                val today = LocalDate.now().toString()
-                text = today
-                onSave(today)
-            }) { Text("今天") }
+            androidx.compose.material3.OutlinedButton(
+                onClick = {
+                    val today = LocalDate.now().toString()
+                    text = today
+                    onSave(today)
+                },
+                enabled = canEdit
+            ) { Text("今天") }
         }
         if (!valid) {
             Text(

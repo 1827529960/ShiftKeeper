@@ -20,11 +20,16 @@ class ShiftKeeperApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        // 最早安装崩溃捕获：必须在任何可能崩溃的初始化之前
+        com.shiftkeeper.app.core.CrashHandler.install(this)
         instance = this
         store = ConfigStore(this)
         logger = AppLogger(this)
         AlarmScheduler.ensureChannel(this)
         logger.log("App", "应用启动，版本 ${VersionSpec.VERSION_NAME}")
+
+        // 广告 SDK（union）：需要先 attach 日志器，出问题时能写进用户可见的日志
+        com.shiftkeeper.app.core.AdManager.attachLogger(logger)
 
         // 友盟统计 SDK 初始化。
         //
@@ -41,6 +46,12 @@ class ShiftKeeperApp : Application() {
 
         // 注册每日静默更新检查
         UpdateCheckWorker.schedule(this)
+
+        // 上次运行若发生过崩溃，这里记一笔，便于在设置页提示用户导出堆栈
+        val crashSummary = com.shiftkeeper.app.core.CrashHandler.summary(this)
+        if (crashSummary.isNotBlank()) {
+            logger.log("Crash", "检测到上次运行发生崩溃：$crashSummary")
+        }
     }
 
     companion object {
@@ -66,6 +77,14 @@ class ShiftKeeperApp : Application() {
     fun initUmengAfterConsent() {
         try {
             UMConfigure.submitPolicyGrantResult(this, true)
+
+            // 广告组件初始化（统计与推送的初始化在下面单独做）
+            com.shiftkeeper.app.core.AdManager.onPrivacyAccepted(
+                context = this,
+                appKey = UMENG_APP_KEY,
+                channel = UMENG_CHANNEL
+            )
+
             Thread {
                 UMConfigure.init(
                     this,

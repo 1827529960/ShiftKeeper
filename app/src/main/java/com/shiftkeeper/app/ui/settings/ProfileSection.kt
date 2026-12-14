@@ -38,10 +38,30 @@ fun ProfileSection(
     positionName: String,
     onEdit: () -> Unit,
     onChangePassword: () -> Unit,
-    onLogout: () -> Unit
+    onLogout: () -> Unit,
+    /** 进入管理员页（仅管理员可见） */
+    onOpenAdmin: (() -> Unit)? = null
 ) {
     SectionTitle("我的信息")
     SettingsCard {
+        // 管理员入口：只有服务端确认的管理员才看得到
+        if (onOpenAdmin != null) {
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+            ) {
+                Text(
+                    "管理员",
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.weight(1f)
+                )
+                androidx.compose.material3.TextButton(onClick = onOpenAdmin) {
+                    Text("进入")
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+        }
+
         // 名字、修改名称（铅笔）、修改密码 同一行
         Row(
             Modifier.fillMaxWidth(),

@@ -1,5 +1,6 @@
 package com.shiftkeeper.app.ui.home
 
+import android.app.Activity
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -14,19 +15,25 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.shiftkeeper.app.core.AdManager
 import com.shiftkeeper.app.core.AppConfig
 import com.shiftkeeper.app.core.BuiltInConfig
 import com.shiftkeeper.app.core.ReminderStatus
 import com.shiftkeeper.app.core.ScheduleEngine
+import com.shiftkeeper.app.ui.BannerAdSlot
 import com.shiftkeeper.app.ui.CalendarView
+import com.shiftkeeper.app.ui.FeedAdCard
 import java.time.LocalDate
+import kotlinx.coroutines.delay
 import java.time.LocalDateTime
 
 /**
@@ -41,6 +48,18 @@ fun HomeScreen(
 ) {
     val today = remember { LocalDate.now() }
     val now = remember { LocalDateTime.now() }
+
+    // 插屏广告：进入首页 8 秒后展示一次，避免打断刚打开时的操作
+    val activity = LocalContext.current as? Activity
+    LaunchedEffect(config.privacyAccepted) {
+        if (config.privacyAccepted && activity != null) {
+            delay(8000)
+            AdManager.showInterstitial(
+                activity = activity,
+                slotId = BuiltInConfig.AD_SLOT_INTERSTITIAL
+            )
+        }
+    }
 
     // 用户在日历上选中的日期；null 表示跟随今天
     var selectedDate by remember { mutableStateOf<LocalDate?>(null) }
@@ -107,6 +126,23 @@ fun HomeScreen(
 
         item {
             ShiftLegend(Modifier.padding(top = 4.dp))
+        }
+
+        // 信息流广告位（广告位写死，见 BuiltInConfig.AD_SLOT_FEED）
+        item {
+            FeedAdCard(
+                slotId = BuiltInConfig.AD_SLOT_FEED,
+                enabled = config.privacyAccepted
+            )
+        }
+
+        // Banner 广告位
+        item {
+            BannerAdSlot(
+                slotId = BuiltInConfig.AD_SLOT_BANNER,
+                enabled = config.privacyAccepted,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+            )
         }
 
         // 排班日历（左右滑动切换月份，点选日期联动上方卡片）

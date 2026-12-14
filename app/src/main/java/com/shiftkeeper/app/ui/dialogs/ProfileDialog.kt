@@ -55,6 +55,13 @@ fun ProfileDialog(
     showPassword: Boolean = false,
     /** 已有本地密码（改密码时回填提示用） */
     hasPassword: Boolean = false,
+    /**
+     * 仅选职位模式。
+     *
+     * 用于「检测到服务端且有可选职位，但当前用户还没有职位」时弹窗，
+     * 只让用户挑职位，不重复问称呼与密码。
+     */
+    positionsOnly: Boolean = false,
     onDismiss: () -> Unit,
     onSave: (UserProfile, String?) -> Unit
 ) {
@@ -69,24 +76,34 @@ fun ProfileDialog(
 
     AlertDialog(
         onDismissRequest = { if (!required) onDismiss() },
-        title = { Text(if (required) "初次见面，请填写信息" else "修改我的信息") },
+        title = {
+            Text(
+                when {
+                    positionsOnly -> "请选择您的职位"
+                    required -> "初次见面，请填写信息"
+                    else -> "修改我的信息"
+                }
+            )
+        },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                OutlinedTextField(
-                    value = nameText,
-                    onValueChange = {
-                        nameText = it
-                        if (it.isNotBlank()) nameError = false
-                    },
-                    label = { Text("您怎么称呼") },
-                    placeholder = { Text("如：张师傅") },
-                    singleLine = true,
-                    isError = nameError,
-                    supportingText = if (nameError) {
-                        { Text("请填写称呼") }
-                    } else null,
-                    modifier = Modifier.fillMaxWidth()
-                )
+                if (!positionsOnly) {
+                    OutlinedTextField(
+                        value = nameText,
+                        onValueChange = {
+                            nameText = it
+                            if (it.isNotBlank()) nameError = false
+                        },
+                        label = { Text("您怎么称呼") },
+                        placeholder = { Text("如：张师傅") },
+                        singleLine = true,
+                        isError = nameError,
+                        supportingText = if (nameError) {
+                            { Text("请填写称呼") }
+                        } else null,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
 
                 Text(
                     "选择您当前职位",
@@ -96,7 +113,11 @@ fun ProfileDialog(
 
                 if (positions.isEmpty()) {
                     Text(
-                        "暂无可选职位，稍后可联网获取值班长设置的职位列表。",
+                        if (positionsOnly) {
+                            "当前没有可选职位，请联系管理员在服务端添加。"
+                        } else {
+                            "服务端还没有设置职位，先按无职位使用即可，之后可随时修改。"
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -187,8 +208,12 @@ fun ProfileDialog(
         },
         confirmButton = {
             Button(onClick = {
-                if (nameText.isBlank()) {
+                // 仅选职位模式：不校验称呼与密码，只要求挑一个职位
+                if (!positionsOnly && nameText.isBlank()) {
                     nameError = true
+                    return@Button
+                }
+                if (positionsOnly && positionId.isBlank()) {
                     return@Button
                 }
                 // 密码校验
@@ -212,7 +237,7 @@ fun ProfileDialog(
                 val chosen = positions.firstOrNull { it.id == positionId }
                 onSave(
                     initial.copy(
-                        displayName = nameText.trim(),
+                        displayName = if (positionsOnly) initial.displayName else nameText.trim(),
                         positionId = positionId,
                         positionName = chosen?.name ?: initial.positionName
                     ),

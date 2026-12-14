@@ -21,9 +21,9 @@ android {
         minSdk = 24
         targetSdk = 34
         // 版本号规则 A.B.C.D：A 大版本 / B 小版本 / C 修复 / D 测试序号
-        // 0.0.1.18 = 小版本 0.0.1 的第 18 个修复（撤销广告位自助配置，广告位写死）
-        versionCode = 10118
-        versionName = "0.0.1.18"
+        // 0.0.1.19 = 小版本 0.0.1 的第 19 个修复（崩溃捕获、本地友盟 SDK 全量集成）
+        versionCode = 10119
+        versionName = "0.0.1.19"
 
         // 友盟+ 广告 SDK AppKey（智能变现 U-AppWin）
         buildConfigField("String", "UMENG_APP_KEY", "\"6b1e20e476a4c90049befa0c\"")
@@ -102,7 +102,19 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
 
     debugImplementation("androidx.compose.ui:ui-tooling")
-    implementation("com.umeng.umsdk:common:+")
-    implementation("com.umeng.umsdk:asms:+")
-    implementation("com.umeng.umsdk:push:+")
+    // 友盟 SDK：来自官方离线包 libs/umeng-maven，版本固定
+    // common  统计基础组件（public 组件，只装一次）
+    // asms    设备标识与 zid
+    // push    消息推送 U-Push
+    // nns     智能推送（圈人/分群）
+    // abtest  A/B 测试
+    // union   广告聚合
+    // uyumao  广告素材
+    implementation("com.umeng.umsdk:common:10.0.2")
+    implementation("com.umeng.umsdk:asms:1.8.7")
+    implementation("com.umeng.umsdk:push:7.0.4")
+    implementation("com.umeng.umsdk:nns:1.1.0")
+    implementation("com.umeng.umsdk:abtest:1.0.1")
+    implementation("com.umeng.umsdk:union:3.7.2")
+    implementation("com.umeng.umsdk:uyumao:1.1.4")
 }

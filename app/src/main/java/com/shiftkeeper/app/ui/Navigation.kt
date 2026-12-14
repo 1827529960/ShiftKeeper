@@ -27,6 +27,9 @@ sealed interface Screen {
     /** 操作说明 */
     data object Help : Screen
 
+    /** 管理员页（仅管理员可见） */
+    data object Admin : Screen
+
     /** 常驻后台说明（三级） */
     data object BackgroundGuide : Screen
 

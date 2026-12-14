@@ -60,23 +60,35 @@ class UpdateCheckWorker(
         private const val WORK_NAME = "shiftkeeper_update_check"
 
         fun schedule(context: Context) {
-            val request = PeriodicWorkRequestBuilder<UpdateCheckWorker>(24, TimeUnit.HOURS)
-                .setConstraints(
-                    Constraints.Builder()
-                        .setRequiredNetworkType(NetworkType.CONNECTED)
-                        .build()
-                )
-                .build()
+            // 这里在 Application.onCreate 里调用，WorkManager 的自动初始化
+            // 若因任何原因失败，异常会一路抛到 Application.onCreate，
+            // 导致进程起不来 —— 表现就是「App 再也打不开」。
+            // 定时更新检查只是附加功能，失败不应影响 App 启动。
+            try {
+                val request = PeriodicWorkRequestBuilder<UpdateCheckWorker>(24, TimeUnit.HOURS)
+                    .setConstraints(
+                        Constraints.Builder()
+                            .setRequiredNetworkType(NetworkType.CONNECTED)
+                            .build()
+                    )
+                    .build()
 
-            WorkManager.getInstance(context).enqueueUniquePeriodicWork(
-                WORK_NAME,
-                ExistingPeriodicWorkPolicy.KEEP,
-                request
-            )
+                WorkManager.getInstance(context).enqueueUniquePeriodicWork(
+                    WORK_NAME,
+                    ExistingPeriodicWorkPolicy.KEEP,
+                    request
+                )
+            } catch (e: Throwable) {
+                android.util.Log.w("UpdateWorker", "排定定时更新检查失败（不影响 App 使用）", e)
+            }
         }
 
         fun cancel(context: Context) {
-            WorkManager.getInstance(context).cancelUniqueWork(WORK_NAME)
+            try {
+                WorkManager.getInstance(context).cancelUniqueWork(WORK_NAME)
+            } catch (e: Throwable) {
+                android.util.Log.w("UpdateWorker", "取消定时更新检查失败", e)
+            }
         }
     }
 }
