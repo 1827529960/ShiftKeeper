@@ -22,8 +22,23 @@ object ShiftRingtone {
 
     private const val TAG = "ShiftRingtone"
 
+    /** 应用内日志：用户报「有通知但没声音」时，这条链路必须能查 */
+    @Volatile
+    private var appLogger: AppLogger? = null
+
+    fun attachLogger(logger: AppLogger) {
+        appLogger = logger
+    }
+
+    private fun note(message: String) {
+        Log.i(TAG, message)
+        appLogger?.log("Ringtone", message)
+    }
+
     /** 当前正在播放的播放器 */
     private var player: MediaPlayer? = null
+    private val handler = android.os.Handler(android.os.Looper.getMainLooper())
+    private val autoStop = Runnable { stop() }
 
     /** 兜底用的提示音发生器（系统没有铃声文件时用） */
     private var tone: ToneGenerator? = null
@@ -66,9 +81,12 @@ object ShiftRingtone {
             mp.prepare()
             mp.start()
             player = mp
-            Log.i(TAG, "开始播放铃声 uri=$uri")
+            // 兜底：最多循环响 3 分钟自动停（防止无人情况下无限响）
+            handler.removeCallbacks(autoStop)
+            handler.postDelayed(autoStop, 180_000)
+            note("开始播放铃声 uri=$uri")
         } catch (e: Exception) {
-            Log.w(TAG, "播放铃声失败，改用提示音", e)
+            note("播放铃声失败，改用提示音：${e.message}")
             playFallbackTone()
         }
     }
@@ -85,14 +103,15 @@ object ShiftRingtone {
             val tg = ToneGenerator(AudioManager.STREAM_ALARM, 100)
             tg.startTone(ToneGenerator.TONE_CDMA_ALERT_CALL_GUARD, 1500)
             tone = tg
-            Log.i(TAG, "使用提示音兜底")
+            note("使用提示音兜底")
         } catch (e: Exception) {
-            Log.w(TAG, "提示音也失败", e)
+            note("提示音也失败：${e.message}")
         }
     }
 
     /** 停止播放 */
     fun stop() {
+        handler.removeCallbacks(autoStop)
         try {
             player?.let {
                 if (it.isPlaying) it.stop()

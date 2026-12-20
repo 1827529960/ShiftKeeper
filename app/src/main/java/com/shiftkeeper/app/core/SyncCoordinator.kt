@@ -16,21 +16,27 @@ import com.shiftkeeper.app.ShiftKeeperApp
  * 服务端同步协调器。
  *
  * 职责：
- * - 周期性探测局域网内的服务端
- * - 发现服务端后拉取配置，与本地版本比对，有变化就应用
+ * - App 启动后立刻同步一次（不再等 5 分钟一轮）
+ * - 之后**挂长轮询**等服务端推送：服务端一改配置 / 点名推给本人，几秒内就到
+ * - 断线、网络恢复、手动「立即同步」都会立刻再执行一次
  * - 把用户的称呼与职位上报给服务端
  *
- * 配置对用户不可见：换场站时清除本地数据即可。
+ * 地址解析顺序见 [SyncClient.resolveEndpoint]：
+ * 手动填的地址 → 上次成功的地址 → UDP 广播发现；
+ * 地址失效时清缓存，下一轮重新发现。
  */
 object SyncCoordinator {
 
     private const val TAG = "SyncCoordinator"
 
-    /** 探测间隔（毫秒）——手机端常驻后台，间隔不宜太短 */
-    const val INTERVAL_MS = 5 * 60 * 1000L
+    /** 长轮询单次挂起时长（秒），服务端上限 30 */
+    const val WAIT_SECONDS = 25
 
-    /** 首次探测延迟，等网络就绪 */
-    private const val INITIAL_DELAY_MS = 8 * 1000L
+    /** 出错后的重试间隔（长轮询断开、拉取失败都走这个） */
+    private const val RETRY_MS = 15 * 1000L
+
+    /** 启动延迟：只为让网络栈就绪，几乎等于「打开就同步」 */
+    private const val INITIAL_DELAY_MS = 300L
 
     /** 上报间隔（毫秒） */
     private const val REPORT_INTERVAL_MS = 10 * 60 * 1000L
@@ -38,18 +44,21 @@ object SyncCoordinator {
     private var job: Job? = null
     private val mutex = Mutex()
 
-    /** 缓存的服务端地址，避免每次都广播发现 */
-    private var cachedEndpoint: SyncClient.Endpoint? = null
-
     /** 上次上报时间 */
     private var lastReportAt = 0L
 
-    /** 状态回调，供界面显示（可选） */
+    /** 状态文本，供界面显示 */
     @Volatile
     var lastStatus: String = ""
 
+    /** 上次成功同步的时间（毫秒），0 表示还没成功过 */
+    @Volatile
+    var lastSyncAt: Long = 0L
+
     /**
-     * 启动后台同步（在 App 启动时调用，幂等）。
+     * 启动后台同步（幂等）。
+     *
+     * 由常驻前台服务调用 —— 进程活着就一直在等推送，界面关掉也不停。
      */
     fun start(context: Context, app: ShiftKeeperApp) {
         if (job?.isActive == true) return
@@ -58,11 +67,14 @@ object SyncCoordinator {
             delay(INITIAL_DELAY_MS)
             while (isActive) {
                 try {
-                    syncOnce(appContext, app)
+                    // 1. 先主动拉一次（覆盖「刚上线」「刚从离线恢复」）
+                    if (syncOnce(appContext, app)) continue
+                    // 2. 没变化就挂着等推送，服务端一有更新立刻返回
+                    if (waitChange(appContext, app)) continue
                 } catch (e: Exception) {
                     Log.w(TAG, "同步循环异常", e)
                 }
-                delay(INTERVAL_MS)
+                delay(RETRY_MS)
             }
         }
     }
@@ -78,49 +90,131 @@ object SyncCoordinator {
      *
      * @return 是否发生了配置更新
      */
-    suspend fun syncOnce(context: Context, app: ShiftKeeperApp): Boolean =
-        mutex.withLock {
-            val config = app.store.config.value
+    suspend fun syncOnce(context: Context, app: ShiftKeeperApp): Boolean = mutex.withLock {
+        val config = app.store.config.value
 
-            // 同步已知服务端地址（用户可在设置里改）
-            if (SyncClient.knownServer != config.knownServer) {
-                SyncClient.knownServer = config.knownServer
-            }
-
-            // 1. 找到服务端
-            val endpoint = cachedEndpoint ?: SyncClient.discover().also {
-                cachedEndpoint = it
-            }
-            if (endpoint == null) {
-                lastStatus = "未发现服务端"
-                Log.d(TAG, "未发现服务端")
-                return@withLock false
-            }
-
-            // 2. 上报用户信息（首次或到时间才上报）
-            reportProfile(endpoint, config, app)
-
-            // 3. 拉取配置并比对版本
-            val result = SyncClient.fetchConfig(endpoint)
-            val remote = result.getOrNull() ?: run {
-                lastStatus = "拉取配置失败"
-                return@withLock false
-            }
-
-            // 4. 版本相同则无需更新
-            if (remote.version <= config.remoteVersion && remote.version != 0L) {
-                lastStatus = "已是最新配置"
-                return@withLock false
-            }
-
-            // 5. 应用新配置
-            val updated = SyncClient.applyRemoteConfig(remote, config)
-            app.store.save(updated)
-            app.logger.log("Sync", "已应用服务端配置 version=${remote.version}")
-            lastStatus = "配置已更新"
-            AlarmScheduler.rescheduleAll(context, updated)
-            true
+        // 同步已知服务端地址（用户可在设置里改）
+        if (SyncClient.knownServer != config.knownServer) {
+            SyncClient.knownServer = config.knownServer
         }
+
+        // 找服务端：手动地址 → 上次成功的缓存 → UDP 发现
+        val endpoint = SyncClient.resolveEndpoint(context) ?: run {
+            lastStatus = "未发现服务端"
+            Log.d(TAG, "未发现服务端")
+            return@withLock false
+        }
+        lastEndpoint = endpoint
+
+        // 握手：确认通路可用，并把服务端地址写入本地（下次启动直接连）。
+        // 顺手拿回服务端版本，首页顶部就显示这个号。
+        SyncClient.handshake(context, endpoint).getOrNull()?.let { info ->
+            if (info.serverVersion.isNotBlank() &&
+                (info.serverVersion != config.serverVersion || info.site != config.serverSite)
+            ) {
+                app.store.update {
+                    it.copy(serverVersion = info.serverVersion, serverSite = info.site)
+                }
+                app.logger.log(
+                    "Sync",
+                    "握手成功：服务端 ${info.serverVersion}（站点 ${info.site}）"
+                )
+            }
+        }
+
+        // 上报用户信息（首次或到时间才上报）
+        reportProfile(endpoint, config, app)
+
+        // 拉取配置
+        val result = SyncClient.fetchConfig(endpoint)
+        val remote = result.getOrNull() ?: run {
+            // 地址可能失效（换网、服务端重装）：清缓存，下一轮重新发现
+            SyncClient.forgetEndpoint(context)
+            lastStatus = "拉取配置失败"
+            return@withLock false
+        }
+        lastSyncAt = System.currentTimeMillis()
+
+        // 全局版本与本人推送序号都没变才算「已是最新」
+        if (remote.version <= config.remoteVersion &&
+            remote.pushId <= config.remotePushId &&
+            remote.version != 0L
+        ) {
+            lastStatus = "已是最新配置"
+            return@withLock false
+        }
+
+        applyRemote(remote, context, app)
+    }
+
+    /**
+     * 长轮询等待服务端推送。
+     *
+     * 等的时候不持锁（否则会把「手动同步」堵住 25 秒），
+     * 只在真正应用配置时短暂加锁。
+     */
+    private suspend fun waitChange(context: Context, app: ShiftKeeperApp): Boolean {
+        val config = app.store.config.value
+        val endpoint = SyncClient.resolveEndpoint(context) ?: run {
+            lastStatus = "未发现服务端"
+            return false
+        }
+        val result = SyncClient.waitChange(
+            endpoint = endpoint,
+            sinceVersion = config.remoteVersion,
+            sincePush = config.remotePushId,
+            timeoutSeconds = WAIT_SECONDS
+        )
+        lastEndpoint = endpoint
+        // 注意区分：success(null) = 25 秒内配置没变（正常，保持长轮询不断）；
+        //            failure    = 网络/异常（才清地址、重新发现）
+        val remote = if (result.isSuccess) {
+            result.getOrNull() ?: run {
+                lastStatus = "已是最新配置"
+                return false
+            }
+        } else {
+            val err = result.exceptionOrNull()
+            // 服务端重启或换了 IP：清缓存，下一轮重新发现
+            SyncClient.forgetEndpoint(context)
+            lastStatus = "等待推送失败：${err?.message ?: "连接中断"}"
+            Log.d(TAG, "长轮询失败：${err?.message}")
+            return false
+        }
+        return mutex.withLock { applyRemote(remote, context, app) }
+    }
+
+    /** 应用服务端下发的配置（调用方需持有 [mutex]） */
+    private suspend fun applyRemote(
+        remote: RemoteConfig,
+        context: Context,
+        app: ShiftKeeperApp
+    ): Boolean {
+        val config = app.store.config.value
+        val applied = SyncClient.applyRemoteConfig(remote, config)
+        // 本人本地改过排班周期：服务端下发不覆盖本地周期，只同步其它项
+        var updated = if (config.cyclesLocal) applied.copy(
+            cycles = config.cycles,
+            cycleId = config.cycleId
+        ) else applied
+        // 本人本地改过班次/倒班方式：同样不覆盖
+        if (config.shiftsLocal) updated = updated.copy(shiftTypes = config.shiftTypes)
+        app.store.save(updated)
+        // 服务端改了职位权限：随配置一起下发的本人权限直接生效（不用重新登录）
+        if (remote.myPermissions.isNotEmpty()) {
+            AuthManager.updatePermissions(context, remote.myPermissions)
+        }
+
+
+        app.logger.log(
+            "Sync",
+            "已应用服务端配置 version=${remote.version} push=${remote.pushId}"
+        )
+        lastStatus = "配置已更新（版本 ${remote.version}）"
+        lastSyncAt = System.currentTimeMillis()
+        AlarmScheduler.rescheduleAll(context, updated)
+        return true
+    }
 
     /**
      * 上报用户称呼与职位。
@@ -142,6 +236,7 @@ object SyncCoordinator {
         val report = ClientReport(
             deviceId = SyncClient.deviceId(app),
             displayName = config.profile.displayName,
+            employeeNo = config.profile.employeeNo,
             positionId = config.profile.positionId,
             positionName = config.profile.positionName,
             appVersion = VersionSpec.VERSION_NAME,
@@ -161,10 +256,15 @@ object SyncCoordinator {
             }
     }
 
+    /** 上次成功定位到的服务端地址（内存缓存，供登录/改密等界面直接用） */
+    @Volatile
+    private var lastEndpoint: SyncClient.Endpoint? = null
+
     /**
-     * 当前已知的服务端地址；还没发现过则返回 null。
+     * 当前已知的服务端地址；还没连上过则返回 null。
      */
-    fun currentEndpoint(): SyncClient.Endpoint? = cachedEndpoint
+    fun currentEndpoint(context: Context? = null): SyncClient.Endpoint? =
+        lastEndpoint ?: context?.let { SyncClient.cachedEndpoint(it) }
 
     /**
      * 立即上报用户资料（用户刚修改称呼或职位时调用）。
@@ -175,8 +275,7 @@ object SyncCoordinator {
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 val config = app.store.config.value
-                val endpoint = cachedEndpoint ?: SyncClient.discover().also { cachedEndpoint = it }
-                    ?: return@launch
+                val endpoint = SyncClient.resolveEndpoint(context) ?: return@launch
                 reportProfile(endpoint, config, app, force = true)
             } catch (e: Exception) {
                 Log.d(TAG, "立即上报失败: ${e.message}")
@@ -185,11 +284,16 @@ object SyncCoordinator {
     }
 
     /**
-     * 立即触发一次同步（供手动调用）。
+     * 立即触发一次同步（手动点同步、网络恢复时调用）。
      */
-    fun syncNow(context: Context, app: ShiftKeeperApp, onDone: (Boolean) -> Unit) {
+    fun syncNow(context: Context, app: ShiftKeeperApp, onDone: (Boolean) -> Unit = {}) {
         CoroutineScope(Dispatchers.IO).launch {
-            val changed = syncOnce(context.applicationContext, app)
+            val changed = try {
+                syncOnce(context.applicationContext, app)
+            } catch (e: Exception) {
+                Log.w(TAG, "手动同步失败", e)
+                false
+            }
             onDone(changed)
         }
     }

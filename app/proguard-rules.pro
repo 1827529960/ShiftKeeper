@@ -8,9 +8,6 @@
     kotlinx.serialization.KSerializer serializer(...);
 }
 
-# 友盟+ 广告 SDK
--dontwarn com.umeng.**
--keep class com.umeng.** {*;}
 -keep public class **.R$* {
     public static final int *;
 }

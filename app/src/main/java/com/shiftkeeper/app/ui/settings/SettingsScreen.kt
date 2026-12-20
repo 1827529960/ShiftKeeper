@@ -5,10 +5,12 @@ import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -19,6 +21,8 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -31,7 +35,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.shiftkeeper.app.core.ApkInstaller
 import com.shiftkeeper.app.core.AlarmScheduler
@@ -44,10 +50,12 @@ import com.shiftkeeper.app.core.MailFeedback
 import com.shiftkeeper.app.core.ReminderStatus
 import com.shiftkeeper.app.core.ShiftPresets
 import com.shiftkeeper.app.core.ShiftType
+import com.shiftkeeper.app.core.SyncCoordinator
 import com.shiftkeeper.app.core.VersionSpec
 import com.shiftkeeper.app.ui.HelpScreen
 import com.shiftkeeper.app.ui.dialogs.CustomAlarmDialog
 import com.shiftkeeper.app.ui.components.SectionTitle
+import com.shiftkeeper.app.ui.components.SettingsCard
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 
@@ -140,16 +148,18 @@ fun SettingsScreen(
             )
 
             // ===== 排班周期 =====
-            // 修改排班需要 schedule:write 权限；无权限时只读展示
+            // 任何职位都可以改自己的周期：改完只存本机（cyclesLocal 标记），不上报服务端，
+            // 服务端后续下发也不会覆盖本地周期
             ScheduleSection(
                 config = config,
-                onSelect = { id -> applyConfig { it.copy(cycleId = id) } },
+                onSelect = { id -> applyConfig { it.copy(cycleId = id, cyclesLocal = true) } },
                 onDelete = { id ->
                     applyConfig { cfg ->
                         val rest = cfg.cycles.filterNot { it.id == id }
                         cfg.copy(
                             cycles = rest,
-                            cycleId = if (cfg.cycleId == id) rest.firstOrNull()?.id ?: "" else cfg.cycleId
+                            cycleId = if (cfg.cycleId == id) rest.firstOrNull()?.id ?: "" else cfg.cycleId,
+                            cyclesLocal = true
                         )
                     }
                 },
@@ -158,15 +168,14 @@ fun SettingsScreen(
                         cfg.copy(
                             cycles = cfg.cycles.map {
                                 if (it.id == cycleId) it.copy(anchorDate = date) else it
-                            }
+                            },
+                            cyclesLocal = true
                         )
                     }
                 },
                 onCreate = { onEditCycle(null) },
                 onEdit = { cycle -> onEditCycle(cycle) },
-                canEdit = com.shiftkeeper.app.core.Perms.can(
-                    com.shiftkeeper.app.core.Perms.SCHEDULE_WRITE
-                )
+                canEdit = true
             )
 
             // ===== 班次 =====
@@ -175,18 +184,20 @@ fun SettingsScreen(
                 config = config,
                 onApplyPreset = { preset ->
                     applyConfig { cfg ->
-                        cfg.copy(shiftTypes = ShiftPresets.apply(cfg.shiftTypes, preset))
+                        cfg.copy(
+                            shiftTypes = ShiftPresets.apply(cfg.shiftTypes, preset),
+                            shiftsLocal = true
+                        )
                     }
-                    logger.log("Shift", "应用倒班预设：${preset.name}")
+                    logger.log("Shift", "应用倒班预设：${preset.name}（仅本机）")
                 },
                 onOpenShiftTime = {
                     // 进入三级页：六个班次都在一页里
                     val first = config.shiftTypes.firstOrNull()
                     if (first != null) onEditShift(first)
                 },
-                canEdit = com.shiftkeeper.app.core.Perms.can(
-                    com.shiftkeeper.app.core.Perms.SCHEDULE_WRITE
-                )
+                // 任何职位都能改自己的倒班方式/班次时间（本地保存，不影响服务端）
+                canEdit = true
             )
 
             // ===== 提醒（班次提醒 + 我的闹钟）=====

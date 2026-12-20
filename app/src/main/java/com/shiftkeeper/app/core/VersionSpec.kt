@@ -32,10 +32,10 @@ object VersionSpec {
         )
     }
 
-    /** 版本号转 versionCode */
+    /** 版本号转 versionCode：A*10000000 + B*100000 + C*1000 + D（0.1.0.0 -> 100000） */
     fun toVersionCode(version: String): Int {
         val (a, b, c, d) = parse(version)
-        return a * 1_000_000 + b * 10_000 + c * 100 + d
+        return a * 10_000_000 + b * 100_000 + c * 1_000 + d
     }
 
     /** 递增指定层级，返回新的版本号字符串 */

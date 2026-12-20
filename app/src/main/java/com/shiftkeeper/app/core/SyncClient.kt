@@ -161,7 +161,14 @@ object SyncClient {
      * 格式：`SK_ANNOUNCE:<host>:<httpPort>:<siteId>[:<version>]`
      */
     private fun parseAnnounce(text: String): Endpoint? {
-        val parts = text.removePrefix(ANNOUNCE_PREFIX).trim().split(":")
+        // 服务端格式：SK_ANNOUNCE:<host>:<port>:<site>:<version>
+        // 去掉前缀后紧跟一个冒号，必须一并去掉：
+        // 否则 split(":") 的第一段是空串，会被判成无效应答 → 永远「未发现服务端」。
+        val body = text.trim()
+            .removePrefix(ANNOUNCE_PREFIX)
+            .trim()
+            .trimStart(':')
+        val parts = body.split(":").filter { it.isNotBlank() }
         if (parts.isEmpty() || parts[0].isBlank()) return null
         val host = parts[0]
         val port = parts.getOrNull(1)?.toIntOrNull() ?: DEFAULT_HTTP_PORT
@@ -198,6 +205,33 @@ object SyncClient {
     }
 
     /**
+     * 握手：确认「这台手机 ↔ 这台服务端」通路可用。
+     *
+     * 握手成功即把服务端地址写进本地（下次启动直接用，不必重新广播），
+     * 同时拿回服务端版本给首页显示。
+     */
+    suspend fun handshake(context: Context, endpoint: Endpoint): Result<ServerInfo> =
+        withContext(Dispatchers.IO) {
+            try {
+                val url = "http://${endpoint.host}:${endpoint.port}/handshake"
+                val body = json.encodeToString(
+                    HandshakeRequest.serializer(),
+                    HandshakeRequest(
+                        deviceId = deviceId(context),
+                        appVersion = VersionSpec.VERSION_NAME
+                    )
+                )
+                val text = httpPost(url, body, authToken = AuthManager.account.token)
+                val info = json.decodeFromString(ServerInfo.serializer(), text)
+                if (info.ok) rememberEndpoint(context, endpoint)
+                Result.success(info)
+            } catch (e: Exception) {
+                Log.w(TAG, "握手失败", e)
+                Result.failure(e)
+            }
+        }
+
+    /**
      * 从服务端拉取配置。
      */
     suspend fun fetchConfig(endpoint: Endpoint): Result<RemoteConfig> = withContext(Dispatchers.IO) {
@@ -209,6 +243,92 @@ object SyncClient {
             Log.w(TAG, "拉取配置失败", e)
             Result.failure(e)
         }
+    }
+
+    /**
+     * 长轮询：等服务端配置变化或点名推送。
+     *
+     * 服务端 `/wait` 会把请求挂住，直到有人改了配置（或点名推给本人），
+     * 或者超时。这样「一键下发」不用等下一次轮询，几秒内就到手机。
+     *
+     * @return 有变化返回最新配置；超时无变化返回 null
+     */
+    suspend fun waitChange(
+        endpoint: Endpoint,
+        sinceVersion: Long,
+        sincePush: Long,
+        timeoutSeconds: Int = 25
+    ): Result<RemoteConfig?> = withContext(Dispatchers.IO) {
+        try {
+            val url = "http://${endpoint.host}:${endpoint.port}/wait" +
+                "?since=$sinceVersion&push=$sincePush&timeout=$timeoutSeconds"
+            // 读超时要比服务端的挂起时间长，否则自己先断
+            val text = httpGet(
+                url,
+                authToken = AuthManager.account.token,
+                readTimeoutMs = (timeoutSeconds + 15) * 1000
+            )
+            val cfg = json.decodeFromString(RemoteConfig.serializer(), text)
+            val changed = cfg.version > sinceVersion || cfg.pushId > sincePush
+            Result.success(if (changed) cfg else null)
+        } catch (e: Exception) {
+            Log.w(TAG, "长轮询失败", e)
+            Result.failure(e)
+        }
+    }
+
+    // ---------------------------------------------------------- 地址缓存
+    // UDP 广播在部分 WiFi（AP 隔离）、后台限制下会被丢包，
+    // 记住上次成功的地址后就不再依赖广播；地址失效时清掉重发现。
+
+    private fun syncPrefs(context: Context) =
+        context.getSharedPreferences("sk_sync", Context.MODE_PRIVATE)
+
+    fun rememberEndpoint(context: Context, endpoint: Endpoint) {
+        try {
+            syncPrefs(context).edit()
+                .putString("last_endpoint", "${endpoint.host}:${endpoint.port}")
+                .apply()
+        } catch (e: Exception) {
+        }
+    }
+
+    fun cachedEndpoint(context: Context): Endpoint? = try {
+        val raw = syncPrefs(context).getString("last_endpoint", null)
+        val parts = raw?.split(":") ?: emptyList()
+        if (parts.isEmpty() || parts[0].isBlank()) null
+        else Endpoint(parts[0], parts.getOrNull(1)?.toIntOrNull() ?: DEFAULT_HTTP_PORT)
+    } catch (e: Exception) {
+        null
+    }
+
+    fun forgetEndpoint(context: Context) {
+        try {
+            syncPrefs(context).edit().remove("last_endpoint").apply()
+        } catch (e: Exception) {
+        }
+    }
+
+    /**
+     * 解析服务端地址：手动地址 → 上次成功的缓存 → UDP 广播发现。
+     *
+     * 纯广播的方式在部分网络下不可靠，所以缓存优先；
+     * 缓存地址失效时由调用方 [forgetEndpoint] 后重试发现。
+     */
+    suspend fun resolveEndpoint(context: Context, preferCache: Boolean = true): Endpoint? {
+        if (knownServer.isNotBlank()) {
+            val parts = knownServer.split(":")
+            if (parts[0].isNotBlank()) {
+                return Endpoint(parts[0], parts.getOrNull(1)?.toIntOrNull() ?: DEFAULT_HTTP_PORT)
+            }
+        }
+        if (preferCache) {
+            cachedEndpoint(context)?.let {
+                Log.i(TAG, "复用上次的服务端地址 $it")
+                return it
+            }
+        }
+        return discover()?.also { rememberEndpoint(context, it) }
     }
 
     /**
@@ -227,11 +347,15 @@ object SyncClient {
             }
         }
 
-    private fun httpGet(url: String, authToken: String? = null): String {
+    private fun httpGet(
+        url: String,
+        authToken: String? = null,
+        readTimeoutMs: Int = 10000
+    ): String {
         val conn = (URL(url).openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
             connectTimeout = 8000
-            readTimeout = 10000
+            readTimeout = readTimeoutMs
             setRequestProperty("Accept", "application/json")
             if (!authToken.isNullOrBlank()) {
                 setRequestProperty("X-Auth-Token", authToken)
@@ -315,9 +439,24 @@ object SyncClient {
      * 把服务端下发的排班配置转成本地配置。
      */
     fun applyRemoteConfig(remote: RemoteConfig, current: AppConfig): AppConfig {
-        val schedule = remote.schedule ?: return current.copy(
+        // 服务端接管的设置：只覆盖它明确下发的字段，没下发的保持本地值
+        val s = remote.settings
+        val withSettings = if (s == null) current else current.copy(
+            alarm = current.alarm.copy(
+                enabled = s.alarmEnabled ?: current.alarm.enabled,
+                leadMinutes = s.leadMinutes ?: current.alarm.leadMinutes,
+                onlyWorkShifts = s.onlyWorkShifts ?: current.alarm.onlyWorkShifts,
+                vibrate = s.vibrate ?: current.alarm.vibrate
+            ),
+            showForegroundNotification = s.showForegroundNotification
+                ?: current.showForegroundNotification
+        )
+
+        val schedule = remote.schedule ?: return withSettings.copy(
             positions = remote.positions,
-            remoteVersion = remote.version
+            remoteVersion = remote.version,
+            remotePushId = remote.pushId,
+            serverVersion = remote.serverVersion.ifBlank { withSettings.serverVersion }
         )
 
         // 班次类型
@@ -344,12 +483,16 @@ object SyncClient {
         // 保留原有的班次类型定义（服务端没给全时兜底）
         val mergedShifts = if (shiftTypes.isEmpty()) current.shiftTypes else shiftTypes
 
-        return current.copy(
+        return withSettings.copy(
             shiftTypes = mergedShifts,
             cycles = listOf(cycle),
             cycleId = cycle.id,
             positions = remote.positions,
-            remoteVersion = remote.version
+            remoteVersion = remote.version,
+            remotePushId = remote.pushId,
+            scheduleFrom = schedule.dateFrom,
+            scheduleTo = schedule.dateTo,
+            serverVersion = remote.serverVersion.ifBlank { withSettings.serverVersion }
         )
     }
 }

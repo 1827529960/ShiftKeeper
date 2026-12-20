@@ -11,6 +11,8 @@ import kotlinx.serialization.Serializable
 data class UserProfile(
     /** 称呼，如「张师傅」 */
     val displayName: String = "",
+    /** 工号（服务端按工号在排班表里认人，账号栏也显示它） */
+    val employeeNo: String = "",
     /** 职位 id，对应服务端下发的 [Position] 列表 */
     val positionId: String = "",
     /** 职位名称（本地缓存，服务端更新时会被覆盖） */
@@ -35,7 +37,9 @@ data class Position(
     /** 排序号，越小越靠前 */
     val order: Int = 0,
     /** 是否启用 */
-    val enabled: Boolean = true
+    val enabled: Boolean = true,
+    /** 该职位的权限清单（服务端下发；改权限后手机同步即生效） */
+    val perms: List<String> = emptyList()
 )
 
 /**
@@ -58,7 +62,10 @@ data class RemoteSchedule(
     /** 班次定义 */
     val shifts: List<RemoteShift>,
     /** 配置版本号，服务端每次变更递增；客户端据此判断是否需要更新 */
-    val version: Long = 0
+    val version: Long = 0,
+    /** 排班表覆盖范围（导入数据的首尾日期，空=不限）：范围外不排班 */
+    val dateFrom: String = "",
+    val dateTo: String = ""
 )
 
 /**
@@ -111,6 +118,8 @@ data class AuthAccount(
 data class AuthRequest(
     val deviceId: String,
     val displayName: String,
+    /** 工号（注册时填写，服务端账号栏与排班匹配都用它） */
+    val employeeNo: String = "",
     val positionId: String,
     /** SHA-256 摘要，绝不是明文 */
     val passwordHash: String,
@@ -146,18 +155,72 @@ data class PasswordChangeRequest(
 )
 
 /**
+ * 握手请求：手机 UDP 发现服务端后确认一次。
+ */
+@Serializable
+data class HandshakeRequest(
+    val deviceId: String,
+    val appVersion: String = ""
+)
+
+/**
+ * 握手结果：含服务端版本，供首页显示。
+ */
+@Serializable
+data class ServerInfo(
+    val ok: Boolean = false,
+    val site: String = "",
+    /** 配置版本 */
+    val version: Long = 0,
+    /** 服务端程序版本（A.B.C.D，与客户端一致） */
+    val serverVersion: String = "",
+    val serverVersionCode: Long = 0,
+    val timestamp: Long = 0
+)
+
+/**
  * 服务端下发的完整配置包。
  */
 @Serializable
 data class RemoteConfig(
     /** 排班配置 */
     val schedule: RemoteSchedule? = null,
-    /** 可选职位列表 */
+    /** 可选职位列表（每条带 perms） */
     val positions: List<Position> = emptyList(),
+    /** 本人最新权限（已登录才下发）：服务端改职位权限后，手机同步即生效，不用重新登录 */
+    val myPermissions: List<String> = emptyList(),
     /** 服务端配置版本 */
     val version: Long = 0,
+    /** 点名推送给本人的序号（只对本人递增） */
+    val pushId: Long = 0,
+    /** 服务端程序版本（A.B.C.D），与下面的配置版本（YYYYMMDDXX）分开显示 */
+    val serverVersion: String = "",
+    /** 服务端版本码 */
+    val serverVersionCode: Long = 0,
+    /** 服务端接管的客户端设置；字段缺失表示这一项不下发 */
+    val settings: RemoteSettings? = null,
     /** 服务端时间戳（毫秒） */
     val timestamp: Long = 0
+)
+
+/**
+ * 服务端可以接管的客户端设置。
+ *
+ * 全部可空：为 null 表示服务端没有下发这一项，客户端保持本地值不动。
+ * 只包含提醒/展示类开关，不含隐私授权与账号类设置。
+ */
+@Serializable
+data class RemoteSettings(
+    /** 按排班自动提醒 */
+    val alarmEnabled: Boolean? = null,
+    /** 提前多少分钟提醒 */
+    val leadMinutes: Int? = null,
+    /** 只提醒上班班次 */
+    val onlyWorkShifts: Boolean? = null,
+    /** 提醒时震动 */
+    val vibrate: Boolean? = null,
+    /** 通知栏常驻「下次提醒」 */
+    val showForegroundNotification: Boolean? = null,
 )
 
 /**
@@ -169,6 +232,8 @@ data class ClientReport(
     val deviceId: String,
     /** 称呼 */
     val displayName: String,
+    /** 工号（服务端账号栏显示这个） */
+    val employeeNo: String = "",
     /** 职位 id */
     val positionId: String,
     /** 职位名称 */

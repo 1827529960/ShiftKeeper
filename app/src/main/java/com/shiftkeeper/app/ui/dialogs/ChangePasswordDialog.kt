@@ -27,6 +27,8 @@ import androidx.compose.ui.unit.dp
 fun ChangePasswordDialog(
     /** 是否提供「退出登录」入口 */
     showLogout: Boolean = false,
+    /** 点「检查更新」时回调；为 null 不显示该入口 */
+    onCheckUpdate: (() -> Unit)? = null,
     onDismiss: () -> Unit,
     onConfirm: (oldPassword: String, newPassword: String) -> Unit,
     onLogout: () -> Unit = {}
@@ -98,11 +100,17 @@ fun ChangePasswordDialog(
             }) { Text("确定") }
         },
         dismissButton = {
-            Row {
-                if (showLogout) {
-                    TextButton(onClick = onLogout) { Text("退出登录") }
+            // 「检查更新」放在「退出登录」上方：和客户端其它地方一样，随时能手动查
+            Column {
+                if (onCheckUpdate != null) {
+                    TextButton(onClick = onCheckUpdate) { Text("检查更新") }
                 }
-                TextButton(onClick = onDismiss) { Text("取消") }
+                Row {
+                    if (showLogout) {
+                        TextButton(onClick = onLogout) { Text("退出登录") }
+                    }
+                    TextButton(onClick = onDismiss) { Text("取消") }
+                }
             }
         }
     )

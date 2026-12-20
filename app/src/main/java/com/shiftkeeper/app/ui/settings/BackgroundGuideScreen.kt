@@ -89,8 +89,10 @@ fun BackgroundGuideScreen(
                         "手机息屏或长时间不打开应用时，系统会清理后台进程，" +
                                 "导致排班提醒延迟甚至完全不响。\n\n" +
                                 "国内厂商的系统更是会主动限制应用后台运行。" +
-                                "把本应用设为「允许后台运行 / 允许自启动」后，" +
+                                "把本应用设为「允许后台运行 / 允许自启动 / 省电无限制」后，" +
                                 "闹钟才能准时响。\n\n" +
+                                "另外请在「最近任务 / 多任务」界面把「倒班助手」卡片锁定 🔒" +
+                                "（长按或下拉卡片），这样一键清理后台时才不会被杀。\n\n" +
                                 "当前设备识别为：${current.brand}",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onPrimaryContainer

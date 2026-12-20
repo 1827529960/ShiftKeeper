@@ -100,6 +100,20 @@ data class AppConfig(
     val shiftTypes: List<ShiftType> = DEFAULT_SHIFT_TYPES,
     val cycleId: String = "",
     val cycles: List<Cycle> = emptyList(),
+    /**
+     * 用户在本机改过排班周期（新建/修改/删除/换周期第一天）。
+     *
+     * 任何职位都可以改自己的周期，改完只存本机、不上报服务端；
+     * 标记后服务端再下发配置时不会覆盖本地周期（班次、提醒等其它项照常同步）。
+     */
+    val cyclesLocal: Boolean = false,
+    /**
+     * 用户在本机改过班次（倒班方式 / 班次时间）。
+     *
+     * 同 [cyclesLocal]：任何职位都能改，只存本机、不上报服务端；
+     * 服务端后续下发配置时不会覆盖本地班次。
+     */
+    val shiftsLocal: Boolean = false,
     val alarm: AlarmConfig = AlarmConfig(),
     val customAlarms: List<CustomAlarm> = emptyList(),
     val giteeToken: String = "",
@@ -121,6 +135,8 @@ data class AppConfig(
      */
     val joinBeta: Boolean = false,
     val privacyAccepted: Boolean = false,
+    /** 首次启动的「权限与保活」引导是否已看过（看过才进入填写信息） */
+    val firstRunGuideDone: Boolean = false,
     /** 用户身份：称呼与职位 */
     val profile: UserProfile = UserProfile(),
     /**
@@ -132,6 +148,24 @@ data class AppConfig(
     val positions: List<Position> = DEFAULT_POSITIONS,
     /** 已同步的服务端配置版本 */
     val remoteVersion: Long = 0,
+    /**
+     * 已应用的「定向推送」序号。
+     *
+     * 服务端可以只推给某一个人（一键推送给指定人员）：那时全局版本可能没变，
+     * 只有这个人的 pushId +1。客户端凭它判断「这份配置是点名给我的」。
+     */
+    val remotePushId: Long = 0,
+    /** 排班表覆盖范围（服务端下发）；非空时范围外按无排班处理 */
+    val scheduleFrom: String = "",
+    val scheduleTo: String = "",
+    /**
+     * 当前连着服务端程序的版本（A.B.C.D，与客户端同规则，如 0.0.1.26）。
+     *
+     * 握手或同步时由服务端告知，首页顶部显示；空串表示还没连过服务端。
+     */
+    val serverVersion: String = "",
+    /** 服务端站点标识（用于确认连的是不是本场站） */
+    val serverSite: String = "",
     /** 是否已完成首次信息采集（称呼） */
     val profileConfirmed: Boolean = false,
     /**
@@ -159,7 +193,6 @@ data class AppConfig(
  * 写死在应用内的常量配置（用户不可修改）。
  *
  * - Gitee 仓库：更新检查的固定目标
- * - 广告位 ID：友盟后台创建的代码位 ID
  */
 object BuiltInConfig {
 
@@ -188,24 +221,6 @@ object BuiltInConfig {
      */
     const val GITEE_FALLBACK_TOKEN = ""
 
-    /**
-     * 友盟广告位 ID。
-     *
-     * 写死在代码里，不给用户填写入口 —— 广告位属于应用配置，
-     * 由后台统一管理。
-     *
-     * 按广告类型匹配，勿按数字顺序套用：
-     * - 开屏 Splash        100015508
-     * - 信息流 Feed       100015509
-     * - 插屏 Interstitial  100015510
-     * - Banner            100015511
-     * - 激励互动 Reward    100015512
-     */
-    const val AD_SLOT_SPLASH = "100015508"
-    const val AD_SLOT_FEED = "100015509"
-    const val AD_SLOT_INTERSTITIAL = "100015510"
-    const val AD_SLOT_BANNER = "100015511"
-    const val AD_SLOT_REWARD = "100015512"
 }
 
 /**

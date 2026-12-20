@@ -31,8 +31,18 @@ object ScheduleEngine {
         return cycle.pattern[idx % cycle.pattern.size]
     }
 
-    /** 展开成具体班次对象 */
+    /** 是否在排班表覆盖范围内（未下发范围时视为都在范围内） */
+    fun inScheduleRange(config: AppConfig, date: LocalDate): Boolean {
+        val f = config.scheduleFrom
+        val t = config.scheduleTo
+        if (f.isBlank() || t.isBlank()) return true
+        val ds = date.toString()
+        return ds >= f && ds <= t
+    }
+
+    /** 展开成具体班次对象（范围外返回 null = 未排班） */
     fun assignmentAt(config: AppConfig, date: LocalDate): ShiftAssignment? {
+        if (!inScheduleRange(config, date)) return null
         val cycle = config.currentCycle ?: return null
         val shiftId = shiftIdFor(cycle, date)
         val type = config.shiftById[shiftId] ?: config.shiftById["rest"] ?: return null

@@ -16,14 +16,28 @@ package com.shiftkeeper.app.core
 object VersionRule {
 
     /**
+     * 合法的客户端版本号：可带 v 前缀，1-4 段纯数字（`0.0.1.26` / `v0.0.2` / `1.2.3.4`）。
+     *
+     * 必须严格匹配：仓库里还有服务端的 `server-v2026121501` 这类 tag，
+     * 以前它会被拆成 [0, 2026121501, 0, 0]，第 4 段为 0 反而被判定为「稳定版」，
+     * 数值又比 0.0.1.26 大，于是普通用户也被提示更新 —— 实际上那不是 App 安装包。
+     */
+    private val VERSION_PATTERN = Regex("""^[vV]?\d+(?:\.\d+){0,3}$""")
+
+    /** 是否是客户端版本号（排除 server-v 等其它 tag） */
+    fun isValid(version: String): Boolean = VERSION_PATTERN.matches(version.trim())
+
+    /**
      * 解析版本号为各段数字。
      *
-     * 兼容 3 段写法（`0.0.2` 视作 `0.0.2.0`）与 `v` 前缀。
+     * 非法版本（如 `server-v2026121501`）返回全 0，避免被当成更新。
      */
     fun parse(version: String): IntArray {
-        val cleaned = version.trim().removePrefix("v").removePrefix("V")
-        val nums = cleaned.split(".", "-", "_")
-            .map { it.filter { c -> c.isDigit() }.toIntOrNull() ?: 0 }
+        val raw = version.trim()
+        if (!isValid(raw)) return IntArray(4)
+        val cleaned = raw.removePrefix("v").removePrefix("V")
+        val nums = cleaned.split(".")
+            .map { it.toIntOrNull() ?: 0 }
             .toMutableList()
         // 补齐到 4 段
         while (nums.size < 4) nums.add(0)
@@ -41,8 +55,12 @@ object VersionRule {
      * @param version 服务端版本号
      * @param beta 是否加入内测
      */
-    fun isVisibleTo(version: String, beta: Boolean): Boolean =
-        if (beta) true else isStable(version)
+    fun isVisibleTo(version: String, beta: Boolean): Boolean {
+        // 不是客户端版本号（比如服务端的 server-v2026121501）一律不参与更新
+        if (!isValid(version)) return false
+        if (!beta) return isStable(version)
+        return true
+    }
 
     /**
      * 比较两个版本号，返回正数表示 a 更新。

@@ -92,7 +92,11 @@ object GiteeClient {
                     val obj = arr.getJSONObject(i)
                     // 草稿不参与
                     if (obj.optBoolean("draft", false)) continue
-                    releases.add(obj.toReleaseInfo(owner, repo))
+                    val info = obj.toReleaseInfo(owner, repo)
+                    // 只认带 APK 附件的 Release：同一个仓库里还有服务端的 server-v*
+                    // 版本（只有 .exe 安装包），不能拿来提示手机更新
+                    if (info.apkUrl.isBlank()) continue
+                    releases.add(info)
                 }
                 // 按版本规则挑出该用户可见的最新版本
                 val visibleTag = VersionRule.pickLatest(

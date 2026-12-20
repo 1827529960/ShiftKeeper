@@ -193,7 +193,7 @@ fun HelpScreen(onBack: () -> Unit) {
                     Spacer(Modifier.height(6.dp))
                     Bullet("随时可在「设置 → 我的信息」里改名称、改密码、退出登录")
                     Bullet("设置一次密码后就一直保持登录，不会每次打开都要输入")
-                    Bullet("已接入友盟推送，服务器下发的班次提醒会直接送到通知栏")
+                    Bullet("班次提醒由手机本地排定：到点响铃、震动，不依赖第三方推送服务")
                     Bullet("职位由管理员在服务端维护，应用自动获取")
                     Bullet("换场站时点「设置 → 数据与隐私 → 清除所有本地数据」即可重新开始")
                     Spacer(Modifier.height(10.dp))

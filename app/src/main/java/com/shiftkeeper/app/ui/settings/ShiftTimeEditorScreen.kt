@@ -36,6 +36,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.shiftkeeper.app.core.ShiftKind
+import com.shiftkeeper.app.core.ShiftPresets
 import com.shiftkeeper.app.core.ShiftType
 import com.shiftkeeper.app.ui.components.SettingsCard
 
@@ -50,6 +51,8 @@ import com.shiftkeeper.app.ui.components.SettingsCard
 fun ShiftTimeEditorScreen(
     /** 全部班次 */
     shifts: List<ShiftType>,
+    /** 当前倒班制度（决定显示哪些班次、叫什么名） */
+    presetId: String = "two",
     onBack: () -> Unit,
     onSave: (ShiftType) -> Unit
 ) {
@@ -98,8 +101,14 @@ fun ShiftTimeEditorScreen(
                 }
             }
 
-            shifts.forEach { shift ->
-                ShiftTimeCard(shift = shift, onSave = onSave)
+            // 只显示当前制度下的班次：两班倒没有中班/后夜，三班倒没有前夜；
+            // 显示名也对齐制度（两班倒的 night 叫「夜班」，三班倒的 night2 也叫「夜班」）
+            val preset = ShiftPresets.byId(presetId) ?: ShiftPresets.DEFAULT
+            val byId = shifts.associateBy { it.id }
+            ShiftPresets.visibleRows(preset).forEach { (id, label) ->
+                byId[id]?.let { shift ->
+                    ShiftTimeCard(shift = shift, label = label, onSave = onSave)
+                }
             }
 
             Spacer(Modifier.height(20.dp))
@@ -115,6 +124,8 @@ fun ShiftTimeEditorScreen(
 @Composable
 private fun ShiftTimeCard(
     shift: ShiftType,
+    /** 显示名（随倒班制度变化，如两班倒的「夜班」） */
+    label: String,
     onSave: (ShiftType) -> Unit
 ) {
     val fixed = shift.kind == ShiftKind.REST
@@ -140,7 +151,7 @@ private fun ShiftTimeCard(
             ) {
                 Column(Modifier.weight(1f)) {
                     Text(
-                        shift.name,
+                        label,
                         style = MaterialTheme.typography.bodyLarge,
                         fontWeight = FontWeight.Medium
                     )

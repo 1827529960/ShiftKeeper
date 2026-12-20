@@ -12,54 +12,49 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.shiftkeeper.app.core.AdManager
 import com.shiftkeeper.app.core.AppConfig
 import com.shiftkeeper.app.core.BuiltInConfig
 import com.shiftkeeper.app.core.ReminderStatus
 import com.shiftkeeper.app.core.ScheduleEngine
-import com.shiftkeeper.app.ui.BannerAdSlot
 import com.shiftkeeper.app.ui.CalendarView
-import com.shiftkeeper.app.ui.FeedAdCard
 import java.time.LocalDate
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import java.time.LocalDateTime
 
 /**
  * 首页。
  *
  * 顶部卡片展示「今天」或用户选中的日期，下方日历可点选切换。
+ * **下拉可刷新**：立即去服务端拉一次最新排班（握手 + 同步）。
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(
     config: AppConfig,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    /** 下拉刷新：上层执行同步，挂起到同步结束 */
+    onRefresh: suspend () -> Unit = {}
 ) {
+    val refreshScope = rememberCoroutineScope()
+    var refreshing by remember { mutableStateOf(false) }
     val today = remember { LocalDate.now() }
     val now = remember { LocalDateTime.now() }
-
-    // 插屏广告：进入首页 8 秒后展示一次，避免打断刚打开时的操作
-    val activity = LocalContext.current as? Activity
-    LaunchedEffect(config.privacyAccepted) {
-        if (config.privacyAccepted && activity != null) {
-            delay(8000)
-            AdManager.showInterstitial(
-                activity = activity,
-                slotId = BuiltInConfig.AD_SLOT_INTERSTITIAL
-            )
-        }
-    }
 
     // 用户在日历上选中的日期；null 表示跟随今天
     var selectedDate by remember { mutableStateOf<LocalDate?>(null) }
@@ -76,8 +71,22 @@ fun HomeScreen(
         }
     }
 
+    PullToRefreshBox(
+        isRefreshing = refreshing,
+        onRefresh = {
+            refreshing = true
+            refreshScope.launch {
+                try {
+                    onRefresh()
+                } finally {
+                    refreshing = false
+                }
+            }
+        },
+        modifier = modifier.fillMaxSize()
+    ) {
     LazyColumn(
-        modifier = modifier.fillMaxSize(),
+        modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
@@ -128,23 +137,6 @@ fun HomeScreen(
             ShiftLegend(Modifier.padding(top = 4.dp))
         }
 
-        // 信息流广告位（广告位写死，见 BuiltInConfig.AD_SLOT_FEED）
-        item {
-            FeedAdCard(
-                slotId = BuiltInConfig.AD_SLOT_FEED,
-                enabled = config.privacyAccepted
-            )
-        }
-
-        // Banner 广告位
-        item {
-            BannerAdSlot(
-                slotId = BuiltInConfig.AD_SLOT_BANNER,
-                enabled = config.privacyAccepted,
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
-            )
-        }
-
         // 排班日历（左右滑动切换月份，点选日期联动上方卡片）
         item {
             CalendarView(
@@ -154,5 +146,7 @@ fun HomeScreen(
                 modifier = Modifier.padding(top = 4.dp)
             )
         }
+
+    }
     }
 }

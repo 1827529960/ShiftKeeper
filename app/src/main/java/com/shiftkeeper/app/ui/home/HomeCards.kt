@@ -203,11 +203,31 @@ fun CycleBanner(config: AppConfig) {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.weight(1f)
         )
-        Text(
-            "${cycle.cycleLength} 天一轮",
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
+        Column(horizontalAlignment = Alignment.End) {
+            Text(
+                "${cycle.cycleLength} 天一轮",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            // 版本（都是 YYYYMMDDXX 规则）：
+            //   服务端 = 服务端程序更新到哪一次
+            //   排班   = 班次与倒班保存到当天第几次（管理员改一次就 +1）
+            if (config.serverVersion.isNotBlank() || config.remoteVersion > 0) {
+                Text(
+                    buildString {
+                        if (config.serverVersion.isNotBlank()) {
+                            append("服务端 ").append(config.serverVersion)
+                        }
+                        if (config.remoteVersion > 0) {
+                            if (isNotEmpty()) append(" · ")
+                            append("排班 ").append(config.remoteVersion)
+                        }
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+                )
+            }
+        }
     }
 }
 

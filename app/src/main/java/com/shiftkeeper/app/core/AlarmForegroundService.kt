@@ -91,15 +91,64 @@ class AlarmForegroundService : android.app.Service() {
         }
     }
 
+    /** 网络恢复回调（换网、从飞行模式回来时立刻同步） */
+    private var networkCallback: android.net.ConnectivityManager.NetworkCallback? = null
+
     override fun onCreate() {
         super.onCreate()
         ensureChannel(this)
         store = ConfigStore(this)
+        startSync()
+        watchNetwork()
     }
 
     override fun onDestroy() {
         handler.removeCallbacks(ticker)
+        try {
+            networkCallback?.let {
+                getSystemService(android.net.ConnectivityManager::class.java)
+                    ?.unregisterNetworkCallback(it)
+            }
+        } catch (e: Exception) {
+        }
+        networkCallback = null
         super.onDestroy()
+    }
+
+    /**
+     * 同步跑在常驻服务里。
+     *
+     * 这样界面关掉、App 退到后台，进程仍在等服务端推送 ——
+     * 管理员点「下发」时手机几秒内就能拿到，不用重新打开 App。
+     */
+    private fun startSync() {
+        try {
+            SyncCoordinator.start(this, com.shiftkeeper.app.ShiftKeeperApp.instance)
+        } catch (e: Exception) {
+            android.util.Log.w("AlarmService", "启动同步失败", e)
+        }
+    }
+
+    /** 网络一恢复立刻同步一次（离线期间服务端可能改过配置） */
+    private fun watchNetwork() {
+        try {
+            val cm = getSystemService(android.net.ConnectivityManager::class.java) ?: return
+            val cb = object : android.net.ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(network: android.net.Network) {
+                    try {
+                        SyncCoordinator.syncNow(
+                            this@AlarmForegroundService,
+                            com.shiftkeeper.app.ShiftKeeperApp.instance
+                        )
+                    } catch (e: Exception) {
+                    }
+                }
+            }
+            cm.registerDefaultNetworkCallback(cb)
+            networkCallback = cb
+        } catch (e: Exception) {
+            android.util.Log.w("AlarmService", "注册网络回调失败", e)
+        }
     }
 
     /**

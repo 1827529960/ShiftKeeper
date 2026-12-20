@@ -81,6 +81,16 @@ object AuthManager {
     fun can(permission: String): Boolean = account.can(permission)
 
     /** 保存账号信息到本地 */
+    /**
+     * 服务端随配置下发的最新权限（服务端改了职位权限，不用重新登录也能生效）。
+     */
+    fun updatePermissions(context: Context, perms: List<String>) {
+        if (perms.isEmpty() || perms == account.permissions) return
+        account = account.copy(permissions = perms)
+        persist(context)
+        Log.i(TAG, "权限已更新（服务端下发）：${perms.size} 项")
+    }
+
     private fun persist(context: Context) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putString("token", account.token)
@@ -114,6 +124,7 @@ object AuthManager {
         context: Context,
         endpoint: SyncClient.Endpoint?,
         displayName: String,
+        employeeNo: String = "",
         positionId: String,
         password: String
     ): AuthResponse = withContext(Dispatchers.IO) {
@@ -121,6 +132,7 @@ object AuthManager {
         val request = AuthRequest(
             deviceId = SyncClient.deviceId(context),
             displayName = displayName,
+            employeeNo = employeeNo,
             positionId = positionId,
             passwordHash = hash,
             appVersion = VersionSpec.VERSION_NAME,

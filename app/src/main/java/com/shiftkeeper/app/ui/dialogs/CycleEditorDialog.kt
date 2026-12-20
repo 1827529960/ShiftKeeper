@@ -299,7 +299,7 @@ fun CycleEditorDialog(
                         } else {
                             cfg.cycles + newCycle
                         }
-                        cfg.copy(cycles = cycles, cycleId = newCycle.id)
+                        cfg.copy(cycles = cycles, cycleId = newCycle.id, cyclesLocal = true)
                     }
                     logger?.log(
                         "Cycle",

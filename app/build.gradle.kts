@@ -26,25 +26,21 @@ android {
     compileSdk = 35
 
     defaultConfig {
-        buildConfigField("String", "UMENG_MESSAGE_SECRET", "\"${System.getenv("UMENG_PUSH_MESSAGE_SECRET") ?: ""}\"")
         // Gitee 访问令牌：来自 local.properties 的 gitee.token，源码与仓库里没有明文
         buildConfigField("String", "GITEE_TOKEN", "\"${localSecret("gitee.token")}\"")
-        manifestPlaceholders["UMENG_MESSAGE_SECRET"] = System.getenv("UMENG_PUSH_MESSAGE_SECRET") ?: ""
 
 
-        // 广告 SDK 申请下来后，只需改动这里的 applicationId 一处即可整体换包名
+        // 需要整体换包名时，改这里的 applicationId 即可
         applicationId = "com.shiftkeeper.app"
 
         minSdk = 24
         targetSdk = 34
         // 版本号规则 A.B.C.D：A 大版本 / B 小版本 / C 修复 / D 测试序号
-        // 0.0.1.20 = 小版本 0.0.1 的第 20 个修复（令牌改 local.properties 注入、单机模式恢复全部权限）
-        versionCode = 10120
-        versionName = "0.0.1.20"
+        // versionCode = A*10000000 + B*100000 + C*1000 + D（0.1.0.0 -> 100000）
+        // 0.0.1.26 = 第 26 个修复（UDP 握手自动记录服务端 + 首页下拉刷新 + 显示服务端版本）
+        versionCode = 100000
+        versionName = "0.1.0.0"
 
-        // 友盟+ 广告 SDK AppKey（智能变现 U-AppWin）
-        buildConfigField("String", "UMENG_APP_KEY", "\"6b1e20e476a4c90049befa0c\"")
-        buildConfigField("String", "UMENG_CHANNEL", "\"appstore\"")
     }
     buildTypes {
         release {
@@ -53,13 +49,14 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            // 正式签名配置（keystore 位于 D:/tools/keystore）
+            // 正式签名配置：路径与口令优先读 local.properties 的 keystore.*（不进版本库），
+            // 构建前在 local.properties 里配好 keystore.*（仓库不带签名文件与口令）。
             signingConfigs {
                 create("release") {
-                    storeFile = file("D:/tools/keystore/shiftkeeper.jks")
-                    storePassword = "shiftkeeper2026"
-                    keyAlias = "shiftkeeper"
-                    keyPassword = "shiftkeeper2026"
+                    storeFile = file(localSecret("keystore.path"))
+                    storePassword = localSecret("keystore.storePassword")
+                    keyAlias = localSecret("keystore.keyAlias")
+                    keyPassword = localSecret("keystore.keyPassword")
                     // 启用 v1+v2+v3，兼容各厂商 ROM 的安装校验
                     enableV1Signing = true
                     enableV2Signing = true
@@ -113,25 +110,9 @@ dependencies {
     // 单元测试：版本规则等核心逻辑的回归保障
     testImplementation("junit:junit:4.13.2")
 
-    // 友盟+ 广告 SDK（智能变现 U-AppWin）
 
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
 
     debugImplementation("androidx.compose.ui:ui-tooling")
-    // 友盟 SDK：来自官方离线包 libs/umeng-maven，版本固定
-    // common  统计基础组件（public 组件，只装一次）
-    // asms    设备标识与 zid
-    // push    消息推送 U-Push
-    // nns     智能推送（圈人/分群）
-    // abtest  A/B 测试
-    // union   广告聚合
-    // uyumao  广告素材
-    implementation("com.umeng.umsdk:common:10.0.2")
-    implementation("com.umeng.umsdk:asms:1.8.7")
-    implementation("com.umeng.umsdk:push:7.0.4")
-    implementation("com.umeng.umsdk:nns:1.1.0")
-    implementation("com.umeng.umsdk:abtest:1.0.1")
-    implementation("com.umeng.umsdk:union:3.7.2")
-    implementation("com.umeng.umsdk:uyumao:1.1.4")
 }

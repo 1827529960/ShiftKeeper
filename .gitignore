@@ -24,3 +24,17 @@ Thumbs.db
 
 # 日志
 *.log
+
+# 服务端打包产物与运行数据（源码进库，产物不进）
+server-*/dist/
+server-*/build_tmp/
+server-*/__pycache__/
+server-*/**/__pycache__/
+server-*/*.log
+server-*/build_out*.log
+server-*/inbox/
+server-*/preview/*.png
+
+# Kotlin 编译缓存
+.kotlin/
+build_old*/

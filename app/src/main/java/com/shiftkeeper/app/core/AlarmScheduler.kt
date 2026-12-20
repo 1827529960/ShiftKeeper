@@ -29,6 +29,7 @@ object AlarmScheduler {
     const val EXTRA_SHIFT_ID = "extra_shift_id"
     const val EXTRA_SHIFT_NAME = "extra_shift_name"
     const val EXTRA_START_MIN = "extra_start_min"
+    const val EXTRA_NOTIFY_ID = "extra_notify_id"
 
     /** 自定义闹钟的 Intent extra */
     const val EXTRA_CUSTOM_ALARM_ID = "extra_custom_alarm_id"
@@ -46,15 +47,40 @@ object AlarmScheduler {
     /** 清理任务的请求码偏移，避免与闹钟本身的请求码冲突 */
     private const val CLEANUP_REQUEST_OFFSET = 10000
 
+    /**
+     * 应用内日志。
+     *
+     * 提醒链路以前只写 logcat，用户反馈「到点没响」时诊断信息里一条线索都没有，
+     * 只能靠猜。这里把排定、触发、发通知、退化权限全部落盘。
+     */
+    @Volatile
+    private var appLogger: AppLogger? = null
+
+    /** 本轮重排是否已提示过「退化为不精确闹钟」，避免每条闹钟刷屏 */
+    private var warnedInexact = false
+
+    fun attachLogger(logger: AppLogger) {
+        appLogger = logger
+    }
+
+    /** 写一条提醒日志（logcat + 应用内日志文件） */
+    internal fun note(tag: String, message: String) {
+        android.util.Log.i("ShiftAlarm", "$tag: $message")
+        appLogger?.log(tag, message)
+    }
+
     fun ensureChannel(context: Context) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val nm = context.getSystemService(NotificationManager::class.java)
-            if (nm.getNotificationChannel(CHANNEL_ID) == null) {
+            // 每次都 create：同 id 会更新可改字段（震动 pattern 等），声音仅首次生效
+            run {
                 val channel = NotificationChannel(
                     CHANNEL_ID, CHANNEL_NAME, NotificationManager.IMPORTANCE_HIGH
                 ).apply {
                     description = "上班前的班次提醒通知"
                     enableVibration(true)
+                    // 强震动（1.2 秒震 + 0.6 秒停，重复），喊醒更稳
+                    vibrationPattern = longArrayOf(0, 1200, 600, 1200, 600, 1200)
                     setShowBadge(true)
                     // 通知本身也带声音（即使播放铃声失败也能听到）
                     setSound(
@@ -82,13 +108,23 @@ object AlarmScheduler {
         ensureChannel(context)
         val am = context.getSystemService(AlarmManager::class.java) ?: return
         cancelAll(context, am)
+        warnedInexact = false
+        note(
+            "Reminder",
+            "重排提醒：开关=${if (config.alarm.enabled) "开" else "关"}，" +
+                "提前=${config.alarm.leadMinutes} 分钟，" +
+                "仅工作班=${config.alarm.onlyWorkShifts}；${ReminderHealth.summary(context)}"
+        )
 
         scheduleShiftAlarms(context, am, config)
         scheduleCustomAlarms(context, am, config)
     }
 
     private fun scheduleShiftAlarms(context: Context, am: AlarmManager, config: AppConfig) {
-        if (!config.alarm.enabled) return
+        if (!config.alarm.enabled) {
+            note("Reminder", "提醒总开关关闭，本次未排任何班次闹钟")
+            return
+        }
 
         val now = LocalDateTime.now()
         val horizon = 30
@@ -98,6 +134,7 @@ object AlarmScheduler {
         // 找出最近的一次提醒，用「闹钟」方式排定，状态栏会显示闹钟图标
         var nearestMillis = Long.MAX_VALUE
         var nearestAssignment: ShiftAssignment? = null
+        var scheduled = 0
 
         assignments.forEachIndexed { index, a ->
             // 只提醒上班班次：休息不提醒，检修要提醒
@@ -115,6 +152,25 @@ object AlarmScheduler {
 
             val pi = buildPendingIntent(context, a, REQUEST_BASE + index)
             scheduleExact(am, triggerMillis, pi)
+            scheduled++
+        }
+
+        val nearest = nearestAssignment
+        if (nearest != null && scheduled > 0) {
+            val at = java.time.Instant.ofEpochMilli(nearestMillis)
+                .atZone(ZoneId.systemDefault())
+                .format(java.time.format.DateTimeFormatter.ofPattern("MM-dd HH:mm"))
+            note(
+                "Reminder",
+                "已排定 $scheduled 条班次提醒（未来 $horizon 天），" +
+                    "最近一条：${nearest.date} ${nearest.shiftName}，$at 触发"
+            )
+        } else {
+            note(
+                "Reminder",
+                "未来 $horizon 天没有需要提醒的班次" +
+                    "（可能全是休息、今天的班次已过、或没开启「只提醒上班班次」）"
+            )
         }
 
         // 最近的一次单独用闹钟方式排（系统视为用户可见闹钟）
@@ -180,11 +236,24 @@ object AlarmScheduler {
             if (canScheduleExact(am)) {
                 am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerMillis, pi)
             } else {
+                noteInexactFallback()
                 am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerMillis, pi)
             }
         } catch (e: SecurityException) {
+            noteInexactFallback()
             am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerMillis, pi)
         }
+    }
+
+    /** 权限不足退化时记一次日志，不要每条闹钟都刷一遍 */
+    private fun noteInexactFallback() {
+        if (warnedInexact) return
+        warnedInexact = true
+        note(
+            "Reminder",
+            "没有精确闹钟权限，已退化为不精确闹钟：" +
+                "息屏或厂商省电策略下可能延迟数小时，甚至不触发"
+        )
     }
 
     /**
@@ -206,9 +275,10 @@ object AlarmScheduler {
         try {
             val info = AlarmManager.AlarmClockInfo(triggerMillis, showIntent)
             am.setAlarmClock(info, pi)
+            note("Reminder", "最近一次提醒已按系统闹钟方式排定（状态栏会出现闹钟图标）")
         } catch (e: Exception) {
             // 设备不支持或权限不足时退回普通精确闹钟
-            android.util.Log.w("ShiftAlarm", "setAlarmClock 失败，退回精确闹钟", e)
+            note("Reminder", "setAlarmClock 失败（${e.javaClass.simpleName}），退回精确闹钟")
             scheduleExact(am, triggerMillis, pi)
         }
     }
@@ -294,6 +364,25 @@ object AlarmScheduler {
             context, 0, intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
+        // 息屏/锁屏直接亮屏的「全屏闹钟页」（把人喊醒的核心）
+        val alertIntent = Intent(context, com.shiftkeeper.app.ui.AlarmAlertActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra("date", date)
+            putExtra("shift", shiftName)
+            putExtra("startMin", startMinute)
+        }
+        val fullPi = PendingIntent.getActivity(
+            context, date.hashCode(), alertIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        // 通知上的「我醒了（停止响铃）」按钮
+        val stopPi = PendingIntent.getBroadcast(
+            context, 7000 + date.hashCode(),
+            Intent(context, StopRingReceiver::class.java).apply {
+                putExtra(EXTRA_NOTIFY_ID, date.hashCode())
+            },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
 
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(com.shiftkeeper.app.R.drawable.ic_alarm)
@@ -303,17 +392,23 @@ object AlarmScheduler {
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setAutoCancel(true)
             .setContentIntent(pi)
+            .setFullScreenIntent(fullPi, true)
+            .addAction(0, "我醒了（停止响铃）", stopPi)
+            .setVibrate(longArrayOf(0, 1200, 600, 1200, 600, 1200))
             .build()
 
         try {
             NotificationManagerCompat.from(context).notify(date.hashCode(), notification)
-            android.util.Log.i("ShiftAlarm", "notify() 调用成功 id=${date.hashCode()}")
+            // 通知权限被拒时 notify() 不抛异常，系统直接丢弃 —— 这里必须自己判一次
+            val suffix = if (ReminderHealth.notificationsOk(context)) ""
+            else "（通知权限或渠道不可用，系统会丢弃这条通知）"
+            note("Reminder", "班次提醒已发出：$date $shiftName $timeText$suffix")
             // 上班提醒要出声：播放系统铃声
             ShiftRingtone.play(context, looping = true)
         } catch (e: SecurityException) {
-            android.util.Log.w("ShiftAlarm", "未授予通知权限，无法显示提醒", e)
+            note("Reminder", "未授予通知权限，无法显示提醒：${e.message}")
         } catch (e: Exception) {
-            android.util.Log.e("ShiftAlarm", "notify() 异常", e)
+            note("Reminder", "发通知异常：${e.message}")
         }
     }
 
@@ -349,97 +444,5 @@ object AlarmScheduler {
         } catch (e: Exception) {
             android.util.Log.e("CustomAlarm", "notify() 异常", e)
         }
-    }
-}
-
-/** 开机后重新排定闹钟 */
-class BootReceiver : BroadcastReceiver() {
-    override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action == Intent.ACTION_BOOT_COMPLETED ||
-            intent.action == "android.intent.action.QUICKBOOT_POWERON" ||
-            intent.action == Intent.ACTION_MY_PACKAGE_REPLACED
-        ) {
-            val store = ConfigStore(context.applicationContext)
-            AlarmScheduler.rescheduleAll(context.applicationContext, store.config.value)
-        }
-    }
-}
-
-/** 收到闹钟广播后发通知 */
-class ShiftAlarmReceiver : BroadcastReceiver() {
-    override fun onReceive(context: Context, intent: Intent) {
-        val date = intent.getStringExtra(AlarmScheduler.EXTRA_DATE)
-        val shiftName = intent.getStringExtra(AlarmScheduler.EXTRA_SHIFT_NAME)
-        val startMin = intent.getIntExtra(AlarmScheduler.EXTRA_START_MIN, 0)
-        android.util.Log.i(
-            "ShiftAlarm",
-            "onReceive date=$date shift=$shiftName start=$startMin"
-        )
-        if (date == null) {
-            android.util.Log.w("ShiftAlarm", "缺少日期参数，忽略")
-            return
-        }
-        try {
-            AlarmScheduler.notifyShift(context, date, shiftName ?: "", startMin)
-            android.util.Log.i("ShiftAlarm", "通知已发送")
-        } catch (e: Exception) {
-            android.util.Log.e("ShiftAlarm", "通知发送失败", e)
-        }
-    }
-}
-
-/** 自定义闹钟到点 */
-class CustomAlarmReceiver : BroadcastReceiver() {
-    override fun onReceive(context: Context, intent: Intent) {
-        val id = intent.getStringExtra(AlarmScheduler.EXTRA_CUSTOM_ALARM_ID)
-        val label = intent.getStringExtra(AlarmScheduler.EXTRA_CUSTOM_ALARM_LABEL) ?: ""
-        val time = intent.getStringExtra(AlarmScheduler.EXTRA_CUSTOM_ALARM_TIME) ?: ""
-        android.util.Log.i("CustomAlarm", "onReceive id=$id label=$label time=$time")
-        if (id == null) return
-
-        val timeText = try {
-            val dt = LocalDateTime.parse(time)
-            String.format("%d月%d日 %02d:%02d", dt.monthValue, dt.dayOfMonth, dt.hour, dt.minute)
-        } catch (e: Exception) {
-            ""
-        }
-        try {
-            AlarmScheduler.notifyCustomAlarm(context, id, label, timeText)
-        } catch (e: Exception) {
-            android.util.Log.e("CustomAlarm", "通知发送失败", e)
-        }
-    }
-}
-
-/**
- * 自定义闹钟响过后 1 小时自动清除。
- * 从配置里移除该闹钟，并重新排定剩余闹钟。
- */
-class CustomAlarmCleanupReceiver : BroadcastReceiver() {
-    override fun onReceive(context: Context, intent: Intent) {
-        val id = intent.getStringExtra(AlarmScheduler.EXTRA_CUSTOM_ALARM_ID) ?: return
-        android.util.Log.i("CustomAlarm", "清理到期闹钟 id=$id")
-        try {
-            val store = ConfigStore(context.applicationContext)
-            store.update { cfg ->
-                cfg.copy(customAlarms = cfg.customAlarms.filterNot { it.id == id })
-            }
-            AlarmScheduler.rescheduleAll(context.applicationContext, store.config.value)
-        } catch (e: Exception) {
-            android.util.Log.e("CustomAlarm", "清理失败", e)
-        }
-    }
-}
-
-/**
- * Debug 专用自测入口：通过 adb 触发，验证「闹钟 → 通知」链路是否通畅。
- * 仅在 debug 构建中注册（见 AndroidManifest 的 src/debug 覆盖）。
- */
-class SelfTestReceiver : BroadcastReceiver() {
-    override fun onReceive(context: Context, intent: Intent) {
-        val shiftName = intent.getStringExtra("shift") ?: "白班"
-        val startMin = intent.getIntExtra("start", 8 * 60)
-        android.util.Log.i("ShiftAlarm", "SelfTestReceiver 触发 shift=$shiftName")
-        AlarmScheduler.notifyShift(context, "2026-12-16", shiftName, startMin)
     }
 }

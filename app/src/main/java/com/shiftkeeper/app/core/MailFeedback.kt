@@ -16,7 +16,7 @@ object MailFeedback {
     private const val TAG = "MailFeedback"
 
     /** 接收反馈的邮箱 */
-    const val RECEIVER = "1827529960@qq.com"
+    const val RECEIVER = "feedback@example.com"   // 发布前请替换为你的反馈邮箱
 
     /**
      * 调起邮件客户端并预填反馈内容。

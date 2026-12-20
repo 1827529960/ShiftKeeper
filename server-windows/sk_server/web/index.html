@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>倒班助手 · 服务端控制台</title>
+<link rel="stylesheet" href="/admin/style.css">
+</head>
+<body>
+<!-- 登录卡片默认可见：以前这里是 hidden，靠 app.js 执行后才显示；
+     脚本一旦没加载成功（代理拦截、扩展、缓存），页面就整片全白，像是「坏了」。
+     现在脚本没跑也能看到登录页和下面的加载失败提示。 -->
+<div id="bootHint" class="boot-hint" hidden>
+  页面脚本没有加载成功。请确认不是代理/拦截插件阻止了 <code>/admin/app.js</code>，
+  或换无痕窗口重试；也可以直接访问服务器实际 IP 的控制台。
+</div>
+<div id="login" class="login-wrap">
+  <div class="login-card">
+    <div class="brand">
+      <div class="logo">班</div>
+      <div>
+        <h1>倒班助手 · 服务端</h1>
+        <p class="muted" id="loginSub">局域网排班服务</p>
+      </div>
+    </div>
+    <label class="field">
+      <span>工号或称呼（个人登录填）</span>
+      <input id="acct" placeholder="管理员登录留空">
+    </label>
+    <label class="field">
+      <span>密码（管理员或个人）</span>
+      <input id="pwd" type="password" placeholder="请输入密码" autocomplete="current-password">
+    </label>
+    <button id="loginBtn" class="btn primary block">登录控制台</button>
+    <p class="hint" id="loginHint"></p>
+  </div>
+</div>
+
+<div id="console" class="layout" hidden>
+  <aside class="side">
+    <div class="brand small">
+      <div class="logo">班</div>
+      <div>
+        <strong>服务端控制台</strong>
+        <div class="muted tiny" id="sideSite">-</div>
+      </div>
+    </div>
+    <nav id="nav">
+      <button class="nav-item active" data-tab="overview">概览</button>
+      <button class="nav-item" data-tab="shifts">班次与排班</button>
+      <button class="nav-item" data-tab="members">成员与排班</button>
+      <button class="nav-item" data-tab="positions">职位与权限</button>
+      <button class="nav-item" data-tab="accounts">工号账号</button>
+      <button class="nav-item" data-tab="settings">设置</button>
+      <button class="nav-item" data-tab="logs">运行日志</button>
+    </nav>
+    <div class="side-foot">
+      <button id="checkSrvUpdateBtn" class="btn ghost block">检查更新</button>
+      <button id="logoutBtn" class="btn ghost block">退出登录</button>
+    </div>
+  </aside>
+
+  <main class="main">
+    <header class="topbar">
+      <div>
+        <h2 id="tabTitle">概览</h2>
+        <p class="muted tiny" id="tabSub">服务运行状态与接入地址</p>
+      </div>
+      <div class="top-right">
+        <span class="pill" id="pillVersion">版本 -</span>
+        <span class="pill ok" id="pillOnline">运行中</span>
+        <button id="refreshBtn" class="btn ghost">刷新</button>
+      </div>
+    </header>
+
+    <section class="tab" id="tab-overview">
+      <div class="grid4" id="statCards"></div>
+      <div class="card">
+        <div class="card-head"><h3>手机端接入地址</h3>
+          <button class="btn ghost tiny-btn" id="fwFixBtn" hidden>一键放行防火墙</button></div>
+        <div class="card-body">
+          <div class="kv"><span>HTTP 接口</span><code id="httpUrl">-</code></div>
+          <div class="kv"><span>UDP 发现</span><code id="udpUrl">-</code></div>
+          <div class="kv"><span>站点标识</span><code id="siteIdView">-</code></div>
+          <div class="kv"><span>防火墙</span><span class="pill" id="fwState">检测中…</span></div>
+          <p class="hint">手机与这台电脑必须在同一局域网。防火墙规则由安装包自动写入（程序级放行，
+          换端口也不用重配）；若被安全软件或组策略拦下，点右上「一键放行」即可，会弹一次 UAC。
+          手机端启动后 8 秒开始自动发现，之后每 5 分钟探测一次。</p>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-head"><h3>今日排班</h3><button class="btn ghost tiny-btn" id="refreshCycle">刷新</button></div>
+        <div class="card-body" id="cycleBox"></div>
+      </div>
+    </section>
+
+    <section class="tab" id="tab-members" hidden>
+      <div class="card">
+        <div class="card-head">
+          <h3>成员与个人排班</h3>
+          <span class="muted tiny" id="memberCount"></span>
+        </div>
+        <div class="card-body table-wrap"><table class="table" id="memberTable"></table></div>
+      </div>
+    </section>
+
+    <section class="tab" id="tab-positions" hidden>
+      <div class="card">
+        <div class="card-head">
+          <h3>职位与权限</h3>
+          <button class="btn primary" id="newPositionBtn">新建职位</button>
+        </div>
+        <div class="card-body table-wrap"><table class="table" id="positionTable"></table></div>
+        <div class="card-body">
+          <div class="row" style="margin-bottom:8px">
+            <button class="btn primary" id="pushPositionsBtn">一键推送到手机</button>
+            <span class="muted tiny">职位/权限一保存就自动下发（版本 +1）；这里可手动再推一次，手机重新拉取即生效</span>
+          </div>
+          <p class="hint">权限跟随职位：手机端登录后按职位拿到权限清单（配置里带 myPermissions / positions.perms），
+            服务端改了权限不用重新登录，手机同步后自动更新；只做界面级显隐。
+          「管理员」不在此列表中——把某人姓名填进设置页的管理员名单，即可让他拿到全部 24 项权限。</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="tab" id="tab-accounts" hidden>
+      <div class="card">
+        <div class="card-head"><h3>工号账号</h3><span class="muted tiny" id="accountCount"></span></div>
+        <div class="card-body table-wrap"><table class="table" id="accountTable"></table></div>
+      </div>
+    </section>
+
+    <section class="tab" id="tab-settings" hidden>
+      <div class="card">
+        <div class="card-head"><h3>服务设置</h3></div>
+        <div class="card-body">
+          <label class="field"><span>站点标识（siteId）</span><input id="siteInput" placeholder="default"><small class="muted">多套设备同网段时用它区分；手机端默认 default</small></label>
+          <label class="field"><span>管理员姓名名单</span><input id="adminsInput" placeholder="管理员, 张三"><small class="muted">姓名命中的账号自动获得全部 24 项权限</small></label>
+          <div class="row">
+            <button class="btn primary" id="saveSettingsBtn">保存设置</button>
+            <button class="btn ghost" id="bumpBtn">版本号 +1（强制手机全量更新）</button>
+          </div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-head"><h3>下发给手机的设置</h3></div>
+        <div class="card-body">
+          <p class="hint">这些开关由服务端接管：保存后配置版本 +1，手机在下次连接时立即生效
+            （不在线的手机会在重新上线时第一时间拿到）。只下发提醒与展示行为，
+            不涉及隐私授权、账号与更新渠道。</p>
+          <div class="row" style="flex-wrap:wrap;gap:14px">
+            <label class="field" style="width:auto"><span>按排班自动提醒</span>
+              <input type="checkbox" id="csAlarmEnabled"></label>
+            <label class="field" style="width:auto"><span>提醒时震动</span>
+              <input type="checkbox" id="csVibrate"></label>
+            <label class="field" style="width:auto"><span>只提醒上班班次</span>
+              <input type="checkbox" id="csOnlyWork"></label>
+            <label class="field" style="width:auto"><span>通知栏常驻提醒</span>
+              <input type="checkbox" id="csForeground"></label>
+            <label class="field" style="width:auto"><span>个性化广告</span>
+              <input type="checkbox" id="csPersonalized"></label>
+            <label class="field" style="width:130px"><span>提前分钟</span>
+              <input id="csLeadMinutes" type="number" min="0" max="1440" step="5"></label>
+          </div>
+          <div class="row" style="margin-top:12px">
+            <button class="btn primary" id="saveClientSettingsBtn">保存并下发</button>
+            <span class="muted tiny">改动会立即推送给在线手机</span>
+          </div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-head"><h3>控制台密码</h3></div>
+        <div class="card-body">
+          <label class="field"><span>新密码</span><input id="adminPwdInput" type="password" placeholder="至少 6 位"></label>
+          <button class="btn primary" id="savePwdBtn">修改密码</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="tab" id="tab-shifts" hidden>
+      <div class="card">
+        <div class="card-head"><h3>倒班方式</h3>
+          <button class="btn ghost tiny-btn" id="pushBtn">一键推送到手机</button></div>
+        <div class="card-body">
+          <div class="presetRow" id="presetRow"></div>
+          <p class="hint">与客户端内置的三套预设一致（两班倒 / 三班倒 / 四班倒）。选中预设会按客户端规则套用各班次起止时间
+          （检修、休息不动），也可以在下面手动微调。保存后配置版本 +1，手机下次同步即换上。</p>
+          <div class="kv"><span>推送状态</span><span class="pill" id="syncPill">-</span></div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-head"><h3>导入排班表</h3></div>
+        <div class="card-body">
+          <div class="drop" id="dropZone">
+            <input type="file" id="fileInput" accept=".xlsx,.xls,.xlsm,.csv,.txt" hidden>
+            <p><strong>把排班表拖到这里</strong>，或 <button class="link" id="pickFile">选择文件</button></p>
+            <p class="muted tiny">支持 xlsx / xls / csv。模板结构与现有《排班表》一致：第 1 行月份、第 2 行日期、第 3 行星期，A 列姓名，B 列职位，之后每天一个班次代码。
+            模板<b>内置在服务端</b>（就是本程序自己解析的那一份），点下面「导出模板」直接下载填写；前两行是示例人员，记得替换。</p>
+          </div>
+          <div class="row">
+            <label class="field inline"><span>表格年份</span><input id="yearInput" type="number" min="2000" max="2100" step="1"></label>
+            <button class="btn ghost" id="templateBtn">导出模板（xlsx）</button>
+            <button class="btn ghost" id="exportBtn">导出当前排班表</button>
+          </div>
+          <p class="hint" id="importHint"></p>
+          <div id="importPreview"></div>
+        </div>
+      </div>
+    
+      <div class="card">
+        <div class="card-head"><h3>班次与时间</h3></div>
+        <div class="card-body">
+          <div class="table-wrap"><table class="table" id="shiftTable"></table></div>
+          <div class="row" style="margin-top:12px">
+            <button class="btn primary" id="saveShiftsBtn">保存并下发</button>
+            <span class="muted tiny" id="shiftHint">时间格式 24 小时制；前夜 20:00→08:00 这类跨天班次直接填结束时间即可。</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="tab" id="tab-logs" hidden>
+      <div class="card">
+        <div class="card-head"><h3>运行日志</h3>
+          <button class="btn ghost" id="clearLogsBtn">清空</button></div>
+        <div class="card-body"><pre class="logs" id="logBox"></pre></div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<div class="modal" id="modal" hidden>
+  <div class="modal-card" id="modalCard"></div>
+</div>
+<div id="toast" class="toast" hidden></div>
+<script src="/admin/app.js"
+        onerror="document.getElementById('bootHint').hidden=false"></script>
+</body>
+</html>

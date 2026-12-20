@@ -116,7 +116,7 @@ fun ShiftSection(
                     fontWeight = FontWeight.Medium
                 )
                 Text(
-                    summaryOf(config.shiftTypes),
+                    summaryOf(config.shiftTypes, ShiftPresets.current(config.shiftTypes)),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -181,14 +181,18 @@ private fun ShiftTimeRow(
 }
 
 /**
- * 生成班次时间摘要，如「白 08:00-20:00 · 中 16:00-24:00 · …」
+ * 生成班次时间摘要，如「白班 08:00-20:00 · 夜班 20:00-08:00 · …」
+ *
+ * 只列当前倒班制度下的班次（两班倒不显示中班/后夜），显示名也对齐制度。
  */
-private fun summaryOf(shifts: List<ShiftType>): String {
+private fun summaryOf(shifts: List<ShiftType>, preset: ShiftPresets.Preset): String {
     if (shifts.isEmpty()) return "没有班次定义"
-    return shifts.joinToString(" · ") { s ->
-        if (s.kind == ShiftKind.REST) "${s.name}—"
-        else "${s.name} ${minuteToText(s.startMinute)}-${minuteToText(s.endMinute)}"
-    }
+    val byId = shifts.associateBy { it.id }
+    return ShiftPresets.visibleRows(preset).mapNotNull { (id, label) ->
+        val s = byId[id] ?: return@mapNotNull null
+        if (s.kind == ShiftKind.REST) "$label—"
+        else "$label ${minuteToText(s.startMinute)}-${minuteToText(s.endMinute)}"
+    }.joinToString(" · ")
 }
 
 /** 分钟数转 HH:mm */
