@@ -27,7 +27,7 @@
 | `pushId` | long | **本人点名推送序号**（改职位/权限/推送给 TA 时 +1；与 version 独立） |
 | `serverVersion` / `serverVersionCode` | string / int | 服务端程序版号（A.B.C.D / versionCode），首页直接显示 |
 | `myPermissions` | string[] | 当前账号职位权限码（无职位时缺省） |
-| `schedule` | object? | 见 §2.1（个人周期，取不到用默认周期） |
+| `schedule` | object? | 见 §2.1（个人周期；已注册但不在排班表里时 `unassigned=true`；未带身份的请求用默认周期） |
 | `positions` | object[] | 职位表 `{id,name,perms[],sort,enabled}`（客户端按 `enabled` 过滤） |
 | `settings` | object | 服务端接管客户端的行为开关（提醒/常驻/个性化，`client_settings_payload`） |
 | `ext` | object | 预留扩展槽（新增能力放这里；`{}` 表示暂无） |
@@ -43,6 +43,7 @@
 | `shifts` | object[] | 班次定义 `{id,name,kind,startMinute,endMinute,colorIndex}`（固定 6 个，顺序与客户端一致） |
 | `version` | long | = 配置 version |
 | `dateFrom` / `dateTo` | string | **排班表覆盖范围**（导入数据首尾日期；空=不限）。范围外：客户端 `ScheduleEngine.assignmentAt → null`（首页/下一班/日历/提醒/统计都不排班）；服务端控制台日历同步钳制 |
+| `unassigned` | bool | `true` = 已注册但不在排班表里（或表里没有班次），客户端清空本地周期并显示「未排班」；旧客户端忽略该字段，仍按周期字段显示 |
 
 ## 3. 管理后台 `/admin/api/*`（头 `X-Admin-Token`；登录换 token）
 

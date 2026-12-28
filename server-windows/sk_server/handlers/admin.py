@@ -113,9 +113,17 @@ class AdminRoutes:
         if action == "template":
             # 按当前倒班制度现场生成模板（两班/三班/四班的示例班次与备注不同）
             preset = store.shift_preset()
-            data = roster_mod.template_bytes(preset_id=preset)
+            # 已注册的工号账号一并导出到模板（admin 是本机账号，不在 store.accounts() 里）
+            accounts = [
+                {"name": a.get("name") or "",
+                 "employee_no": a.get("employee_no") or "",
+                 "position": a.get("position_name") or ""}
+                for a in store.accounts()
+            ]
+            accounts.sort(key=lambda a: (a["employee_no"] or a["name"] or ""))
+            data = roster_mod.template_bytes(preset_id=preset, accounts=accounts)
             label = {"two": "两班倒", "three": "三班倒", "four": "四班倒"}.get(preset, "两班倒")
-            store.log(f"导出模板（{len(data)} 字节，按制度 {label}）")
+            store.log(f"导出模板（{len(data)} 字节，按制度 {label}，含已注册工号账号 {len(accounts)} 个）")
             self._file(data, f"排班表模板-{label}.xlsx")
             return
         if action == "export":

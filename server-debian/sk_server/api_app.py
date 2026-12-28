@@ -186,20 +186,29 @@ class App:
                 for p in self.store.positions()]
 
     def schedule_payload(self, name: str = "") -> dict | None:
-        """按称呼取个人排班，取不到用默认周期。"""
+        """按称呼/工号取个人排班。
+
+        已注册但不在排班表里（或表里没有班次）的人：unassigned=True，客户端显示「未排班」，
+        不再拿默认周期顶上（否则会误显示成别人周期里的班次，比如夜班）。
+        没带身份（未登录/匿名）的请求仍用默认周期，兼容旧流程。
+        """
         store = self.store
+        unassigned = False
         cycle = None
         if name:
             m = store.member(name)
-            if m and m.get("cycle"):
-                cycle = m["cycle"]
-        if not cycle:
+            cycle = (m or {}).get("cycle") or None
+            if not cycle or not (cycle.get("pattern") or []):
+                unassigned = True
+                cycle = store.default_cycle() or None
+        else:
             cycle = store.default_cycle() or None
-        if not cycle:
-            return None
+        if not cycle or not (cycle.get("pattern") or []):
+            if not unassigned:
+                return None
+            cycle = {"cycleId": "c_unassigned", "cycleName": "未排班", "cycleLength": 1,
+                     "anchorDate": "2026-01-05", "pattern": ["rest"]}
         pattern = list(cycle.get("pattern") or [])
-        if not pattern:
-            return None
         defs = store.shift_defs()
         valid = {d["id"] for d in defs}
         unknown = sorted({p for p in pattern if p not in valid})
@@ -218,6 +227,8 @@ class App:
             # 排班表覆盖范围（导入数据的首尾日期）：范围外不排班（网页/手机都按这个钳制）
             "dateFrom": _roster_dates_first_last(store)[0],
             "dateTo": _roster_dates_first_last(store)[1],
+            # 已注册但不在排班表里：客户端据此清空本地周期、显示「未排班」
+            "unassigned": unassigned,
         }
 
     def config_payload(self, name: str = "", my_perms: list[str] | None = None) -> dict:

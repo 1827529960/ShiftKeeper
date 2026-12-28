@@ -49,6 +49,11 @@ def installed_exe() -> str:
     return os.path.join(default_install_dir(), "ShiftKeeperServer.exe")
 
 
+def uninstall_exe() -> str:
+    """安装目录里的独立卸载程序（双击即可卸载，和主程序是同一份 exe）。"""
+    return os.path.join(default_install_dir(), "uninstall.exe")
+
+
 def _dec(raw: bytes) -> str:
     for enc in ("oem", "mbcs", "utf-8"):
         try:
@@ -322,6 +327,10 @@ def remove_shortcuts() -> None:
 
 # ------------------------------------------------------------------ 卸载信息
 def write_uninstall_entry(exe: str) -> None:
+    # 有独立 uninstall.exe 就指向它（用户在安装目录也能直接双击卸载）；
+    # 没有时退回「主程序 --uninstall」，保证「应用和功能」里的卸载入口始终可用。
+    uexe = uninstall_exe()
+    cmd = f'"{uexe}"' if os.path.exists(uexe) else f'"{exe}" --uninstall'
     try:
         with winreg.CreateKey(winreg.HKEY_CURRENT_USER, UNINSTALL_KEY) as k:
             winreg.SetValueEx(k, "DisplayName", 0, winreg.REG_SZ, APP_NAME)
@@ -329,7 +338,7 @@ def write_uninstall_entry(exe: str) -> None:
             winreg.SetValueEx(k, "Publisher", 0, winreg.REG_SZ, "ShiftKeeper")
             winreg.SetValueEx(k, "DisplayIcon", 0, winreg.REG_SZ, exe)
             winreg.SetValueEx(k, "InstallLocation", 0, winreg.REG_SZ, os.path.dirname(exe))
-            winreg.SetValueEx(k, "UninstallString", 0, winreg.REG_SZ, f'"{exe}" --uninstall')
+            winreg.SetValueEx(k, "UninstallString", 0, winreg.REG_SZ, cmd)
             winreg.SetValueEx(k, "NoModify", 0, winreg.REG_DWORD, 1)
             winreg.SetValueEx(k, "NoRepair", 0, winreg.REG_DWORD, 1)
             winreg.SetValueEx(k, "EstimatedSize", 0, winreg.REG_DWORD, 30 * 1024)
@@ -486,6 +495,18 @@ def install(elevated: bool = False) -> dict:
     exe = target if os.path.exists(target) else src
     steps.append({"ok": True, "name": "程序位置", "detail": exe})
 
+    # 1.5) 独立的卸载程序 uninstall.exe：和主程序是同一份 exe，
+    #      启动时按文件名识别为卸载模式（双击即可卸载，不用记 --uninstall）。
+    if getattr(sys, "frozen", False):
+        uexe = uninstall_exe()
+        try:
+            if os.path.normcase(os.path.abspath(exe)) != os.path.normcase(os.path.abspath(uexe)):
+                shutil.copy2(exe, uexe)
+            steps.append({"ok": True, "name": "卸载程序", "detail": uexe})
+        except OSError as e:
+            steps.append({"ok": False, "name": "卸载程序",
+                          "detail": f"{e}（可稍后重新运行安装程序补齐）"})
+
     # 2) 防火墙：程序级规则，装的时候能写就写；写不了交给服务以最高权限自愈
     if elevated or is_admin():
         ok, detail = firewall_add(exe)
@@ -509,7 +530,8 @@ def install(elevated: bool = False) -> dict:
     except Exception as e:  # noqa: BLE001
         steps.append({"ok": False, "name": "快捷方式", "detail": str(e)})
     write_uninstall_entry(exe)
-    steps.append({"ok": True, "name": "卸载入口", "detail": "已加入「应用和功能」"})
+    steps.append({"ok": True, "name": "卸载入口",
+                  "detail": f"「应用和功能」已登记；安装目录有 {os.path.basename(uninstall_exe())}"})
 
     # 5) 启动后台服务
     ok, detail = start_background()

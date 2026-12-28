@@ -65,7 +65,13 @@ data class RemoteSchedule(
     val version: Long = 0,
     /** 排班表覆盖范围（导入数据的首尾日期，空=不限）：范围外不排班 */
     val dateFrom: String = "",
-    val dateTo: String = ""
+    val dateTo: String = "",
+    /**
+     * 已注册但不在排班表里（或表里没有班次）：客户端清空周期、显示「未排班」。
+     *
+     * 旧服务端不下发该字段时为 false，保持原来的按周期显示。
+     */
+    val unassigned: Boolean = false
 )
 
 /**

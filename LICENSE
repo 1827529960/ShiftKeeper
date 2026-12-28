@@ -1,21 +1,68 @@
-MIT License
+ShiftKeeper 非商业使用许可证 1.0
 
-Copyright (c) 2026 ShiftKeeper Contributors
+Copyright (c) 2026 ShiftKeeper Contributors（以下称“作者”）
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+一、许可范围
+本许可证适用于本仓库中的源代码、文档及相关文件（以下称“本软件”）。
+作者授予你一项免费的、非独占的、不可转让的许可，允许你仅为非商业目的：
+1. 使用、复制本软件；
+2. 修改本软件或基于本软件创作衍生作品；
+3. 以源码或二进制形式分发本软件及其修改版本。
+分发时必须保留本版权声明与本许可证全文，并标注你所作的修改。
 
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
+二、非商业目的
+“非商业目的”指不以获取商业利益或金钱报酬为主要目的的使用，包括个人学习、
+研究、实验、业余项目、私人娱乐，以及慈善组织、教育机构、公共科研机构、
+政府机构等非营利主体的使用。
 
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
+三、禁止商业用途
+未经作者事先书面许可，不得将本软件或其修改版本用于任何商业用途，
+包括但不限于：
+1. 出售、出租、许可或收费分发本软件或修改版本；
+2. 基于本软件提供收费服务、付费产品、订阅或付费技术支持；
+3. 将本软件或修改版本集成到商业产品、商业服务，或用于企业内部生产经营；
+4. 以其他方式直接或间接获取商业利益。
+营利性公司、企业或其他组织在其生产经营活动中使用本软件（包括内部使用），
+视为商业用途。
+
+四、商业授权
+如需商业使用，请通过项目主页联系作者取得书面商业授权，作者可另行收取费用。
+
+五、其他限制
+1. 本许可不授予商标权，不得使用作者名称或标识暗示背书。
+2. 不得将本软件再许可给他人，也不得通过修改或再包装规避本许可证限制。
+3. 本许可仅约束作者拥有版权的部分；第三方组件仍适用其各自许可证。
+
+六、免责声明
+本软件按“现状”提供，不附带任何明示或暗示的担保。在法律允许的最大范围内，
+作者不对因使用或无法使用本软件产生的任何直接或间接损失承担责任。
+
+七、终止
+违反本许可证任一条款，你的许可自动终止；你应立即停止使用并删除所有副本。
+作者保留追究责任的权利。
+
+---
+
+ShiftKeeper Non-Commercial License 1.0 (English summary)
+
+Copyright (c) 2026 ShiftKeeper Contributors (the "Author").
+
+This license applies to the source code, documentation and related files in this
+repository (the "Software"). The Author grants you a free, non-exclusive,
+non-transferable license to use, copy, modify and distribute the Software for
+non-commercial purposes only, provided that you retain this copyright notice and
+the full license text and mark any changes you make.
+
+Commercial use is prohibited without the Author's prior written permission.
+This includes, without limitation, selling, renting, licensing or distributing
+for a fee, offering paid services or paid support based on the Software,
+incorporating the Software into commercial products or services, or using it in
+the internal business operations of a for-profit organization.
+
+For commercial licensing, please contact the Author via the project page.
+No trademark rights are granted. Third-party components remain under their own
+licenses. The Software is provided "AS IS", without warranty of any kind, and
+the Author is not liable for any damages arising from its use. Any violation of
+this license terminates your rights immediately.
+
+本许可证以中文版本为准。 / The Chinese version of this license prevails.

@@ -96,10 +96,15 @@
   function enterConsole(mustChange) {
     $("login").hidden = true;
     $("console").hidden = false;
-    loadState().then(function () {
+    return loadState().then(function () {
       if (mustChange) {
         toast("当前仍是默认密码 123456，请到「设置」修改", "err");
       }
+    }).catch(function (e) {
+      // 401 时 api() 已经清掉 token 并切回登录页；其余错误（渲染异常/网络抖动）
+      // 不能把已登录用户踢回登录页，只提示一下，页面保持可用。
+      if (!token()) { showLogin(); return; }
+      toast("加载失败：" + ((e && e.message) || "未知错误"), "err");
     });
   }
 
@@ -147,15 +152,20 @@
   function renderAll() {
     var d = state.data;
     if (!d) return;
-    applyPerms(d.me);
+    // 单个分区渲染出错不应影响其它分区，更不能把整页拖回登录页
+    function safe(name, fn) {
+      try { fn(); } catch (e) { console.error("渲染失败[" + name + "]", e); }
+    }
+    safe("perm", function () { applyPerms(d.me); });
     $("pillVersion").textContent = "v" + (d.app.serverVersion || "-") + " · 排班 " + d.app.version;
     $("sideSite").textContent = "站点 " + d.app.site + " · 排班 " + d.app.version;
     $("httpUrl").textContent = "http://" + d.app.ip + ":" + d.app.httpPort;
     $("udpUrl").textContent = d.app.ip + ":" + d.app.udpPort + " (UDP)";
     $("siteIdView").textContent = d.app.site;
-    renderStats(); renderCycle(); renderFirewall(); renderShifts();
-    renderMembers(); renderPositions();
-    renderAccounts(); renderSettings(); renderLogs();
+    safe("stats", renderStats); safe("cycle", renderCycle); safe("firewall", renderFirewall);
+    safe("shifts", renderShifts); safe("members", renderMembers);
+    safe("positions", renderPositions); safe("accounts", renderAccounts);
+    safe("settings", renderSettings); safe("logs", renderLogs);
   }
 
   /* ------------------------------------------------------------ 班次与倒班 */
@@ -783,7 +793,6 @@
     $("csVibrate").checked = cs.vibrate !== false;
     $("csOnlyWork").checked = cs.onlyWorkShifts !== false;
     $("csForeground").checked = cs.showForegroundNotification !== false;
-    $("csPersonalized").checked = cs.personalizedAds !== false;
     $("csLeadMinutes").value = (cs.leadMinutes === 0 ? 0 : (cs.leadMinutes || 60));
   }
 
@@ -800,7 +809,6 @@
           vibrate: $("csVibrate").checked,
           onlyWorkShifts: $("csOnlyWork").checked,
           showForegroundNotification: $("csForeground").checked,
-          personalizedAds: $("csPersonalized").checked,
           leadMinutes: minutes
         }
       }
@@ -999,7 +1007,10 @@
     bind();
     $("yearInput").value = new Date().getFullYear();
     if (token()) {
-      loadState().catch(function () { showLogin(); });
+      // 浏览器刷新（F5）后 token 还在 localStorage 里：直接进控制台，
+      // 以前这里只调 loadState()，登录页默认可见、控制台默认隐藏，于是刷新后
+      // 看着像「又要重新登录」。进控制台 + 拉数据一步到位。
+      enterConsole(false);
     } else {
       showLogin();
     }

@@ -169,10 +169,17 @@ data class AppConfig(
     /** 是否已完成首次信息采集（称呼） */
     val profileConfirmed: Boolean = false,
     /**
-     * 已知服务端地址，如 "192.168.1.50:45679"。
-     * 留空则依赖局域网广播自动发现。多数情况下不需要填。
+     * 服务端地址与端口，如 "192.168.1.50:45679"（设置页「服务端连接」两栏）。
+     *
+     * 两种来源：
+     * - 用户手动填写（[knownServerAuto] = false）
+     * - 客户端与服务端握手成功后自动写入（[knownServerAuto] = true）
+     *
+     * 留空则依赖局域网广播自动发现。
      */
-    val knownServer: String = ""
+    val knownServer: String = "",
+    /** [knownServer] 是否由握手成功自动配置（自动配置的地址失效时会自动清掉并恢复广播发现） */
+    val knownServerAuto: Boolean = false
 ) {
     val currentCycle: Cycle? get() = cycles.firstOrNull { it.id == cycleId } ?: cycles.firstOrNull()
     val shiftById: Map<String, ShiftType> get() = shiftTypes.associateBy { it.id }

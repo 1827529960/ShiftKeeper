@@ -783,7 +783,6 @@
     $("csVibrate").checked = cs.vibrate !== false;
     $("csOnlyWork").checked = cs.onlyWorkShifts !== false;
     $("csForeground").checked = cs.showForegroundNotification !== false;
-    $("csPersonalized").checked = cs.personalizedAds !== false;
     $("csLeadMinutes").value = (cs.leadMinutes === 0 ? 0 : (cs.leadMinutes || 60));
   }
 
@@ -800,7 +799,6 @@
           vibrate: $("csVibrate").checked,
           onlyWorkShifts: $("csOnlyWork").checked,
           showForegroundNotification: $("csForeground").checked,
-          personalizedAds: $("csPersonalized").checked,
           leadMinutes: minutes
         }
       }

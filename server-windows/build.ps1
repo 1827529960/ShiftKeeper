@@ -67,7 +67,11 @@ if ($parts[3] -ne '0') {
 # ---------------------------------------------------------------- 2) 资源
 # Gitee 令牌：与客户端共用 local.properties 里的 gitee.token，
 # 写到 sk_server/_secret.py 随 exe 打包（不进公开源码库）；服务端「检查更新/自更新」要用
-$lpPath = Join-Path (Split-Path $PSScriptRoot -Parent) "_src\v20\ShiftKeeper\local.properties"
+$repoRoot = Split-Path $PSScriptRoot -Parent
+$lpPath = Join-Path $repoRoot "local.properties"
+if (-not (Test-Path $lpPath)) {
+    $lpPath = Join-Path $repoRoot "_src\v20\ShiftKeeper\local.properties"
+}
 if (Test-Path $lpPath) {
     $m = Select-String -Path $lpPath -Pattern '^gitee\.token=(.+)$' | Select-Object -First 1
     if ($m) {

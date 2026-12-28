@@ -14,7 +14,12 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DEFAULT_OUT = os.path.join(HERE, "sk_server", "assets", "icon.ico")
-SRC_ROOT = os.path.join(os.path.dirname(HERE), "_src", "v20", "ShiftKeeper", "app", "src", "main", "res")
+# 客户端图标：优先用当前仓库根目录下的 app/src/main/res（0.1.0.0 起的目录结构），
+# 找不到再退回旧工作区布局 _src/v20/ShiftKeeper/...
+_REPO_RES = os.path.join(os.path.dirname(HERE), "app", "src", "main", "res")
+_OLD_RES = os.path.join(os.path.dirname(HERE), "_src", "v20", "ShiftKeeper",
+                        "app", "src", "main", "res")
+SRC_ROOT = _REPO_RES if os.path.isdir(_REPO_RES) else _OLD_RES
 SIZES = ["mdpi", "hdpi", "xhdpi", "xxhdpi", "xxxhdpi"]
 
 

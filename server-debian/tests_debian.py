@@ -103,7 +103,9 @@ def main() -> int:
         shutil.rmtree(tmp, ignore_errors=True)
 
     # ---- E. 版本码公式（A*10000000 + B*100000 + C*1000 + D）----
-    check("0.1.0.0 = 100000 = APP_VERSION_CODE", version_code(APP_VERSION) == APP_VERSION_CODE == 100000)
+    check("0.1.0.0 = 100000", version_code("0.1.0.0") == 100000)
+    check(f"{APP_VERSION} = {APP_VERSION_CODE}（与 APP_VERSION_CODE 一致）",
+          version_code(APP_VERSION) == APP_VERSION_CODE)
     check("0.1.0.1 = 100001", version_code("0.1.0.1") == 100001)
     check("0.1.1.0 = 101000", version_code("0.1.1.0") == 101000)
     check("0.2.0.0 = 200000", version_code("0.2.0.0") == 200000)

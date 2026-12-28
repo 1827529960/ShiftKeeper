@@ -40,7 +40,12 @@ fun ProfileSection(
     onChangePassword: () -> Unit,
     onLogout: () -> Unit,
     /** 进入管理员页（仅管理员可见） */
-    onOpenAdmin: (() -> Unit)? = null
+    onOpenAdmin: (() -> Unit)? = null,
+    /** 是否已登录服务端（有 token） */
+    loggedIn: Boolean = false,
+    /** 是否主动退出过登录（显示「登录」入口） */
+    signedOut: Boolean = false,
+    onLogin: (() -> Unit)? = null
 ) {
     SectionTitle("我的信息")
     SettingsCard {
@@ -78,6 +83,18 @@ fun ProfileSection(
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                // 登录状态：退出登录后能一眼看到状态变化，不会像点了没反应
+                Text(
+                    when {
+                        loggedIn -> "已登录服务端账号"
+                        signedOut -> "已退出登录"
+                        hasPassword -> "本地模式（未连接服务端）"
+                        else -> "未设置密码"
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (loggedIn) MaterialTheme.colorScheme.primary
+                    else MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
             // 修改名称（铅笔图标）
             IconButton(onClick = onEdit) {
@@ -88,9 +105,15 @@ fun ProfileSection(
                 )
             }
             // 修改密码
-            TextButton(onClick = onChangePassword) { Text("修改密码") }
-            // 退出登录
-            TextButton(onClick = onLogout) { Text("退出登录") }
+            if (hasPassword) {
+                TextButton(onClick = onChangePassword) { Text("修改密码") }
+            }
+            // 退出后显示「登录」，其余情况显示「退出登录」
+            if (signedOut && hasPassword && onLogin != null) {
+                TextButton(onClick = onLogin) { Text("登录") }
+            } else if (hasPassword || loggedIn) {
+                TextButton(onClick = onLogout) { Text("退出登录") }
+            }
         }
     }
 }

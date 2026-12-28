@@ -3,6 +3,8 @@ package com.shiftkeeper.app.core
 import android.content.Context
 import android.util.Log
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 
@@ -22,6 +24,15 @@ object AuthManager {
 
     private const val TAG = "AuthManager"
     private const val PREFS = "sk_auth"
+
+    private val _state = MutableStateFlow(0)
+
+    /** 登录态变化信号：界面 collectAsState 后，退出/登录/补注册都会自动刷新 */
+    val state: StateFlow<Int> get() = _state
+
+    private fun notifyChanged() {
+        _state.value = _state.value + 1
+    }
 
     private val json = Json {
         ignoreUnknownKeys = true
@@ -43,6 +54,11 @@ object AuthManager {
     var hasLocalLogin: Boolean = false
         private set
 
+    /** 用户是否主动点了「退出登录」（界面据此显示「登录」入口） */
+    @Volatile
+    var signedOut: Boolean = false
+        private set
+
     /**
      * 从本地存储恢复登录态。
      *
@@ -60,6 +76,7 @@ object AuthManager {
         val mustChange = prefs.getBoolean("must_change", false)
 
         hasLocalLogin = localHash.isNotBlank()
+        signedOut = prefs.getBoolean("signed_out", false)
         account = AuthAccount(
             token = token,
             userId = userId,
@@ -68,6 +85,7 @@ object AuthManager {
             mustChangePassword = mustChange
         )
         Log.i(TAG, "恢复登录态：token=${if (token.isNotBlank()) "有" else "无"} role=$role")
+        notifyChanged()
         return isLoggedIn()
     }
 
@@ -98,7 +116,9 @@ object AuthManager {
             .putString("role", account.role)
             .putString("permissions", account.permissions.joinToString(","))
             .putBoolean("must_change", account.mustChangePassword)
+            .putBoolean("signed_out", signedOut)
             .apply()
+        notifyChanged()
     }
 
     /**
@@ -110,6 +130,7 @@ object AuthManager {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putString("hash", hash)
             .apply()
+        notifyChanged()
     }
 
     /**
@@ -142,6 +163,8 @@ object AuthManager {
         if (endpoint == null) {
             // 没有服务端：本地登录，联网后自动补注册
             saveLocalHash(context, hash)
+            signedOut = false
+            persist(context)
             Log.w(TAG, "无服务端，降级为本地登录")
             return@withContext AuthResponse(
                 ok = true,
@@ -163,6 +186,7 @@ object AuthManager {
             if (resp.ok) {
                 account = resp.account
                 saveLocalHash(context, hash)
+                signedOut = false
                 persist(context)
                 Log.i(TAG, "注册成功 role=${resp.account.role}")
             } else {
@@ -172,12 +196,61 @@ object AuthManager {
         } catch (e: Exception) {
             // 网络失败也要能本地用起来
             saveLocalHash(context, hash)
+            signedOut = false
+            persist(context)
             Log.w(TAG, "注册请求失败，降级为本地登录：${e.message}")
             AuthResponse(
                 ok = true,
                 message = "网络不可用，已离线登录",
                 account = AuthAccount(role = positionId)
             )
+        }
+    }
+
+    /**
+     * 补注册：首次设密码时服务端不可达，只存了本地摘要；后来连上服务端后
+     * 用本地摘要当密码摘要补一次注册，把账号（工号/称呼/职位）建到服务端。
+     *
+     * 只在「已设本地密码但还没有 token」时执行；已登录或没设过密码直接跳过。
+     *
+     * @return 补注册响应；无需补注册或网络失败返回 null
+     */
+    suspend fun ensureRegistered(
+        context: Context,
+        endpoint: SyncClient.Endpoint,
+        displayName: String,
+        employeeNo: String = "",
+        positionId: String = ""
+    ): AuthResponse? = withContext(Dispatchers.IO) {
+        if (isLoggedIn() || !hasLocalLogin || localHash.isBlank()) {
+            return@withContext null
+        }
+        val request = AuthRequest(
+            deviceId = SyncClient.deviceId(context),
+            displayName = displayName,
+            employeeNo = employeeNo,
+            positionId = positionId,
+            passwordHash = localHash,
+            appVersion = VersionSpec.VERSION_NAME,
+            timestamp = System.currentTimeMillis()
+        )
+        try {
+            val resp = SyncClient.auth(endpoint, request, "/auth/register").getOrElse {
+                Log.w(TAG, "补注册请求异常：${it.message}")
+                return@withContext null
+            }
+            if (resp.ok) {
+                account = resp.account
+                signedOut = false
+                persist(context)
+                Log.i(TAG, "补注册成功 role=${resp.account.role}")
+            } else {
+                Log.w(TAG, "补注册失败：${resp.message}")
+            }
+            resp
+        } catch (e: Exception) {
+            Log.w(TAG, "补注册失败：${e.message}")
+            null
         }
     }
 
@@ -196,6 +269,8 @@ object AuthManager {
         // 优先本地比对：离线也能解锁
         if (localHash.isNotBlank() && PasswordHasher.constantTimeEquals(hash, localHash)) {
             if (endpoint == null) {
+                signedOut = false
+                persist(context)
                 return@withContext AuthResponse(
                     ok = true,
                     message = "本地验证通过",
@@ -235,6 +310,7 @@ object AuthManager {
             if (resp.ok) {
                 account = resp.account
                 saveLocalHash(context, hash)
+                signedOut = false
                 persist(context)
             }
             resp
@@ -299,13 +375,16 @@ object AuthManager {
      */
     fun logout(context: Context) {
         account = AuthAccount()
+        signedOut = true
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .remove("token")
             .remove("user_id")
             .remove("role")
             .remove("permissions")
             .remove("must_change")
+            .putBoolean("signed_out", true)
             .apply()
+        notifyChanged()
         Log.i(TAG, "已退出登录，保留本地密码摘要用于重新解锁")
     }
 
@@ -316,9 +395,11 @@ object AuthManager {
         account = AuthAccount()
         localHash = ""
         hasLocalLogin = false
+        signedOut = false
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .clear()
             .apply()
+        notifyChanged()
         Log.i(TAG, "已彻底清除本地账号")
     }
 }

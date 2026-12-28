@@ -61,7 +61,9 @@ def main() -> int:
           and updater.parse_release_version("server-v2026121501") is None)
     check("Windows 默认 data_dir 仍走 LOCALAPPDATA",
           "ShiftKeeperServer" in sv.default_data_dir(), sv.default_data_dir())
-    check("版本码公式 0.1.0.0=100000", version_code(APP_VERSION) == APP_VERSION_CODE == 100000 and version_code("0.1.0.1") == 100001)
+    check("版本码公式 0.1.0.0=100000 / 0.1.0.1=100001",
+          version_code("0.1.0.0") == 100000 and version_code("0.1.0.1") == 100001
+          and version_code(APP_VERSION) == APP_VERSION_CODE)
     print(f"\n{'ALL PASS' if FAILED == 0 else f'FAILED {FAILED}'}")
     return 0 if FAILED == 0 else 1
 

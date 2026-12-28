@@ -62,7 +62,7 @@ import java.time.LocalDate
 /**
  * 设置页。
  *
- * 结构：我的信息 → 排班周期 → 班次 → 提醒 → 更新与反馈 → 数据与隐私 → 关于
+ * 结构：我的信息 → 排班周期 → 班次 → 提醒 → 更新与反馈 → 数据与隐私 → 关于 → 服务端连接
  *
  * 每个分区是独立文件，改哪个分区只动对应的文件。
  */
@@ -79,10 +79,17 @@ fun SettingsScreen(
     onEditShift: (com.shiftkeeper.app.core.ShiftType) -> Unit = {},
     /** 是否已设置密码 */
     hasPassword: Boolean = false,
+    /** 是否已登录服务端（有 token） */
+    loggedIn: Boolean = false,
+    /** 是否主动退出过登录 */
+    signedOut: Boolean = false,
     /** 当前职位名 */
     positionName: String = "",
     onChangePassword: () -> Unit = {},
     onLogout: () -> Unit = {},
+    onLogin: (() -> Unit)? = null,
+    /** 手动配置服务端地址与端口：保存并立即尝试连接，返回结果文案 */
+    onSaveServer: suspend (host: String, port: Int) -> String = { _, _ -> "" },
     /** 进入管理员页（仅管理员可见，由上层按权限决定是否传） */
     onOpenAdmin: (() -> Unit)? = null,
     onOpenBackgroundGuide: () -> Unit = {},
@@ -144,7 +151,10 @@ fun SettingsScreen(
                 onEdit = onEditProfile,
                 onChangePassword = onChangePassword,
                 onLogout = onLogout,
-                onOpenAdmin = onOpenAdmin
+                onOpenAdmin = onOpenAdmin,
+                loggedIn = loggedIn,
+                signedOut = signedOut,
+                onLogin = onLogin
             )
 
             // ===== 排班周期 =====
@@ -296,6 +306,12 @@ fun SettingsScreen(
             AboutSection(
                 onOpenHelp = onOpenHelp,
                 onReset = { showResetDialog = true }
+            )
+
+            // ===== 服务端连接（手动填地址与端口）=====
+            ServerSection(
+                config = config,
+                onSave = onSaveServer
             )
 
             Spacer(Modifier.height(24.dp))

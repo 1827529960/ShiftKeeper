@@ -108,7 +108,8 @@ object SyncCoordinator {
 
         // 握手：确认通路可用，并把服务端地址写入本地（下次启动直接连）。
         // 顺手拿回服务端版本，首页顶部就显示这个号。
-        SyncClient.handshake(context, endpoint).getOrNull()?.let { info ->
+        val handshakeInfo = SyncClient.handshake(context, endpoint).getOrNull()
+        handshakeInfo?.let { info ->
             if (info.serverVersion.isNotBlank() &&
                 (info.serverVersion != config.serverVersion || info.site != config.serverSite)
             ) {
@@ -122,6 +123,45 @@ object SyncCoordinator {
             }
         }
 
+        // 握手成功 → IP 与端口自动配置：写进设置页「服务端连接」两栏。
+        // 只在「还没配置过」或「本来就是自动配置的」时写，不覆盖用户手动填的地址。
+        if (handshakeInfo != null && handshakeInfo.ok) {
+            val ep = "${endpoint.host}:${endpoint.port}"
+            val cur = app.store.config.value
+            if ((cur.knownServer.isBlank() || cur.knownServerAuto) &&
+                (cur.knownServer != ep || !cur.knownServerAuto)
+            ) {
+                app.store.update {
+                    it.copy(knownServer = ep, knownServerAuto = true)
+                }
+                SyncClient.knownServer = ep
+                app.logger.log("Sync", "握手成功，已自动配置服务端地址：$ep")
+            }
+        }
+
+        // 补注册：首次设密码时服务端不可达，只存了本地摘要（没有 token）。
+        // 连上服务端后自动用本地摘要补一次注册，把工号/称呼/职位建到服务端，
+        // 否则服务端「工号账号」里永远没有这台手机。
+        // 用户主动「退出登录」后不补注册，等他手动登录再说。
+        if (AuthManager.hasLocalLogin && !AuthManager.isLoggedIn() && !AuthManager.signedOut) {
+            val resp = AuthManager.ensureRegistered(
+                context, endpoint,
+                config.profile.displayName,
+                config.profile.employeeNo,
+                config.profile.positionId
+            )
+            if (resp != null && resp.ok) {
+                app.logger.log(
+                    "Auth",
+                    "补注册成功：${config.profile.displayName.ifBlank { "(未填称呼)" }}" +
+                        "（工号 ${config.profile.employeeNo.ifBlank { "未填" }}）"
+                )
+                if (resp.positions.isNotEmpty() && resp.positions != config.positions) {
+                    app.store.update { it.copy(positions = resp.positions) }
+                }
+            }
+        }
+
         // 上报用户信息（首次或到时间才上报）
         reportProfile(endpoint, config, app)
 
@@ -130,6 +170,14 @@ object SyncCoordinator {
         val remote = result.getOrNull() ?: run {
             // 地址可能失效（换网、服务端重装）：清缓存，下一轮重新发现
             SyncClient.forgetEndpoint(context)
+            // 自动配置的地址连不上了（服务端换了 IP / 重装）：清掉它，下一轮恢复广播发现；
+            // 用户手动填写的地址保留不动。
+            val cur = app.store.config.value
+            if (cur.knownServerAuto && cur.knownServer.isNotBlank()) {
+                app.store.update { it.copy(knownServer = "", knownServerAuto = false) }
+                SyncClient.knownServer = ""
+                app.logger.log("Sync", "自动配置的服务端地址已失效，恢复自动发现")
+            }
             lastStatus = "拉取配置失败"
             return@withLock false
         }
@@ -265,6 +313,15 @@ object SyncCoordinator {
      */
     fun currentEndpoint(context: Context? = null): SyncClient.Endpoint? =
         lastEndpoint ?: context?.let { SyncClient.cachedEndpoint(it) }
+
+    /**
+     * 用户手动改了服务端地址/端口后调用：清掉上次成功的地址缓存，
+     * 下一轮同步立刻按新地址连接（而不是继续复用旧地址）。
+     */
+    fun clearEndpointCache(context: Context) {
+        SyncClient.forgetEndpoint(context)
+        lastEndpoint = null
+    }
 
     /**
      * 立即上报用户资料（用户刚修改称呼或职位时调用）。

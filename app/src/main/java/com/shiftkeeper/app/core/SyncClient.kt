@@ -483,6 +483,22 @@ object SyncClient {
         // 保留原有的班次类型定义（服务端没给全时兜底）
         val mergedShifts = if (shiftTypes.isEmpty()) current.shiftTypes else shiftTypes
 
+        // 已注册但不在排班表里：清空周期 → 首页/日历/提醒按「未排班」显示，
+        // 不能沿用本地旧周期或服务端默认周期（否则会误显示成夜班等）
+        if (schedule.unassigned) {
+            return withSettings.copy(
+                shiftTypes = mergedShifts,
+                cycles = emptyList(),
+                cycleId = "",
+                positions = remote.positions,
+                remoteVersion = remote.version,
+                remotePushId = remote.pushId,
+                scheduleFrom = "",
+                scheduleTo = "",
+                serverVersion = remote.serverVersion.ifBlank { withSettings.serverVersion }
+            )
+        }
+
         return withSettings.copy(
             shiftTypes = mergedShifts,
             cycles = listOf(cycle),

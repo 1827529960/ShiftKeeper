@@ -157,8 +157,6 @@
               <input type="checkbox" id="csOnlyWork"></label>
             <label class="field" style="width:auto"><span>通知栏常驻提醒</span>
               <input type="checkbox" id="csForeground"></label>
-            <label class="field" style="width:auto"><span>个性化广告</span>
-              <input type="checkbox" id="csPersonalized"></label>
             <label class="field" style="width:130px"><span>提前分钟</span>
               <input id="csLeadMinutes" type="number" min="0" max="1440" step="5"></label>
           </div>
@@ -194,8 +192,8 @@
           <div class="drop" id="dropZone">
             <input type="file" id="fileInput" accept=".xlsx,.xls,.xlsm,.csv,.txt" hidden>
             <p><strong>把排班表拖到这里</strong>，或 <button class="link" id="pickFile">选择文件</button></p>
-            <p class="muted tiny">支持 xlsx / xls / csv。模板结构与现有《排班表》一致：第 1 行月份、第 2 行日期、第 3 行星期，A 列姓名，B 列职位，之后每天一个班次代码。
-            模板<b>内置在服务端</b>（就是本程序自己解析的那一份），点下面「导出模板」直接下载填写；前两行是示例人员，记得替换。</p>
+            <p class="muted tiny">支持 xlsx / xls / csv。模板结构与现有《排班表》一致：第 1 行月份、第 2 行日期、第 3 行星期，A 列姓名/称呼，B 列职位，C 列工号，之后每天一个班次代码。
+            模板<b>内置在服务端</b>（就是本程序自己解析的那一份），点下面「导出模板」直接下载填写；前两行是示例人员，记得替换，已注册的工号账号会自动列在示例后面（班次留空）。</p>
           </div>
           <div class="row">
             <label class="field inline"><span>表格年份</span><input id="yearInput" type="number" min="2000" max="2100" step="1"></label>

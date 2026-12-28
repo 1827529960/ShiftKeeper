@@ -11,15 +11,15 @@ APP_ID = "ShiftKeeperServer"
 # ---------------------------------------------------------------- 版本号
 # 两个版本号，含义不同，别混：
 #
-# 1. 服务端**程序版本** = A.B.C.D，与客户端 build.gradle.kts 完全一致
-#    （当前 0.1.0.0 / 100000，Gitee tag 用 v0.1.0.0 —— 客户端/服务端同一个 release）
+# 1. 服务端**程序版本** = A.B.C.D。正式版（D=0）三端必须同号；测试版（D!=0）可以不同号
+#    （当前 0.1.2.0 / 102000，Gitee tag 用 v0.1.2.0 —— 正式版三端同号）
 # 2. **配置版本**（班次与倒班）= YYYYMMDDXX
 #    YYYYMMDD = 保存当天，XX = 当天第几次（从 01 起，次日重计），
 #    由 store.bump_version() 生成，例：2026-12-15 第 1 次 → 2026121501
 #
-# 客户端首页两个都显示：「服务端 0.1.0.0 · 排班 2026121501」
-APP_VERSION = "0.1.0.0"
-APP_VERSION_CODE = 100000
+# 客户端首页两个都显示：「服务端 0.1.2.0 · 排班 2026121501」
+APP_VERSION = "0.1.2.0"
+APP_VERSION_CODE = 102000
 
 
 
@@ -69,7 +69,6 @@ DEFAULT_CLIENT_SETTINGS: dict = {
     "onlyWorkShifts": True,              # 只提醒上班班次（AlarmConfig.onlyWorkShifts）
     "vibrate": True,                     # 提醒时震动（AlarmConfig.vibrate）
     "showForegroundNotification": True,  # 通知栏常驻（AppConfig.showForegroundNotification）
-    "personalizedAds": True,             # 个性化广告（AdManager.personalized）
 }
 
 # ---------------------------------------------------------------- 权限项 24

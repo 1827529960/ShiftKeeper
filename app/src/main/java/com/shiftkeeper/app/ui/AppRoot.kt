@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -18,6 +20,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -40,11 +43,13 @@ import com.shiftkeeper.app.core.GiteeClient
 import com.shiftkeeper.app.core.AlarmForegroundService
 import com.shiftkeeper.app.core.AlarmScheduler
 import com.shiftkeeper.app.core.ReminderStatus
+import com.shiftkeeper.app.core.SyncClient
 import com.shiftkeeper.app.core.SyncCoordinator
 import com.shiftkeeper.app.core.UpdatePromptPolicy
 import com.shiftkeeper.app.core.VersionSpec
 import com.shiftkeeper.app.ui.dialogs.ChangePasswordDialog
 import com.shiftkeeper.app.ui.dialogs.CycleEditorDialog
+import com.shiftkeeper.app.ui.dialogs.LoginDialog
 import com.shiftkeeper.app.ui.dialogs.ProfileDialog
 import com.shiftkeeper.app.ui.home.HomeScreen
 import com.shiftkeeper.app.ui.settings.BackgroundGuideScreen
@@ -66,6 +71,13 @@ fun AppRoot(app: ShiftKeeperApp) {
     var showChangePassword by remember { mutableStateOf(false) }
     var pendingRelease by remember { mutableStateOf<GiteeClient.ReleaseInfo?>(null) }
     var checkingUpdate by remember { mutableStateOf(false) }
+
+    // 登录态（退出登录 / 重新登录 / 后台补注册都会让 authTick 变化，界面自动刷新）
+    val authTick by AuthManager.state.collectAsState()
+    var showLogoutConfirm by remember { mutableStateOf(false) }
+    var showLoginDialog by remember { mutableStateOf(false) }
+    val loggedIn = remember(authTick) { AuthManager.isLoggedIn() }
+    val signedOut = remember(authTick) { AuthManager.signedOut }
 
     val config by app.store.config.collectAsState()
     val context = LocalContext.current
@@ -249,10 +261,7 @@ fun AppRoot(app: ShiftKeeperApp) {
             },
             onLogout = {
                 showChangePassword = false
-                AuthManager.clearAccount(context)
-                // 只清登录态：保留本地资料，不再把 profileConfirmed 置 false
-                // —— 否则会弹「初次见面」注册向导，看起来像退出后又重新注册
-                app.logger.log("Auth", "用户退出登录（本地资料保留）")
+                showLogoutConfirm = true
             },
             onDismiss = { showChangePassword = false },
             onConfirm = { oldPwd, newPwd ->
@@ -314,6 +323,54 @@ fun AppRoot(app: ShiftKeeperApp) {
         )
     }
 
+    // 退出登录确认：退出后需重新输入密码登录，排班数据与本地资料保留
+    if (showLogoutConfirm) {
+        AlertDialog(
+            onDismissRequest = { showLogoutConfirm = false },
+            title = { Text("退出登录") },
+            text = { Text("退出后需要重新输入个人密码登录；排班数据与本地资料会保留。") },
+            confirmButton = {
+                Button(onClick = {
+                    showLogoutConfirm = false
+                    AuthManager.logout(context)
+                    app.logger.log("Auth", "用户退出登录（本地资料保留）")
+                    android.widget.Toast.makeText(
+                        context, "已退出登录", android.widget.Toast.LENGTH_SHORT
+                    ).show()
+                }) { Text("退出") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showLogoutConfirm = false }) { Text("取消") }
+            }
+        )
+    }
+
+    // 退出登录后重新登录：输入个人密码，本地/服务端校验通过即恢复登录态
+    if (showLoginDialog) {
+        LoginDialog(
+            displayName = config.profile.displayName,
+            onDismiss = { showLoginDialog = false },
+            onLogin = { pwd ->
+                val resp = AuthManager.login(
+                    context,
+                    SyncCoordinator.currentEndpoint(context),
+                    config.profile.displayName,
+                    config.profile.positionId,
+                    pwd
+                )
+                if (resp.ok) {
+                    app.logger.log("Auth", "重新登录成功：${config.profile.displayName}")
+                    android.widget.Toast.makeText(
+                        context, "登录成功", android.widget.Toast.LENGTH_SHORT
+                    ).show()
+                    ""
+                } else {
+                    resp.message.ifBlank { "登录失败，请检查密码" }
+                }
+            }
+        )
+    }
+
     Surface(
         modifier = Modifier.fillMaxSize(),
         color = MaterialTheme.colorScheme.background
@@ -355,13 +412,30 @@ fun AppRoot(app: ShiftKeeperApp) {
                     onOpenBackgroundGuide = { nav.push(Screen.BackgroundGuide) },
                     onOpenHelp = { nav.push(Screen.Help) },
                     hasPassword = AuthManager.hasLocalLogin,
+                    loggedIn = loggedIn,
+                    signedOut = signedOut,
                     positionName = config.profile.positionName,
                     onChangePassword = { showChangePassword = true },
-                    onLogout = {
-                        // 退出登录：清除本地账号与登录态，保留排班数据与本地资料
-                        // （不重置 profileConfirmed，避免弹出注册向导）
-                        AuthManager.clearAccount(context)
-                        app.logger.log("Auth", "用户退出登录")
+                    onLogout = { showLogoutConfirm = true },
+                    onLogin = { showLoginDialog = true },
+                    onSaveServer = { host, port ->
+                        val known = if (host.isBlank()) "" else "$host:$port"
+                        app.store.update { it.copy(knownServer = known, knownServerAuto = false) }
+                        SyncClient.knownServer = known
+                        SyncCoordinator.clearEndpointCache(context)
+                        app.logger.log(
+                            "Sync",
+                            "服务端地址：" + (if (known.isBlank()) "自动发现（未手动配置）" else known)
+                        )
+                        // 保存后立即同步一次，把结果直接告诉用户
+                        runCatching { SyncCoordinator.syncOnce(context, app) }
+                        val ep = SyncCoordinator.currentEndpoint(context)
+                        val st = SyncCoordinator.lastStatus
+                        if (ep == null || st == "未发现服务端" || st == "拉取配置失败") {
+                            "连接失败：${st.ifBlank { "未发现服务端" }}（请检查地址、端口与防火墙）"
+                        } else {
+                            "连接成功：${ep.host}:${ep.port} · $st"
+                        }
                     }
                 )
             }

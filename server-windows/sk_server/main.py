@@ -80,6 +80,28 @@ def cmd_install(args) -> int:
 
 
 def cmd_uninstall(args) -> int:
+    # 双击 uninstall.exe 时先弹窗确认一次（命令行带参数卸载不打扰）
+    if getattr(args, "_bare", False) and os.name == "nt":
+        try:
+            import ctypes
+            rc = ctypes.windll.user32.MessageBoxW(
+                None,
+                "确定要卸载「倒班助手服务端」吗？\n\n"
+                "程序、数据、防火墙规则、开机自启与快捷方式都会被删除。",
+                "卸载倒班助手服务端", 0x4 | 0x40)  # MB_YESNO | MB_ICONQUESTION
+            if rc != 6:  # IDYES
+                print("已取消卸载。")
+                return 0
+        except Exception:
+            pass
+    # 服务通常是以管理员权限装的：卸载也要管理员权限才能停服务、删防火墙规则
+    if not installer.is_admin() and not args.elevated and os.environ.get("SK_NO_ELEVATE") != "1":
+        extra = ["--keep-data"] if getattr(args, "keep_data", False) else []
+        if installer.elevate_and_run(["--uninstall", "--elevated"] + extra):
+            print("已在管理员窗口中继续卸载，请在弹出的窗口里查看结果。")
+            return 0
+        print("未获得管理员权限，继续以当前用户身份卸载；"
+              "防火墙规则可能需要稍后手动删除。\n")
     banner()
     print("正在卸载…")
     # 默认连数据一起删（用户要求「卸载时删除所有相关文件」），
@@ -431,6 +453,17 @@ def main(argv: list[str] | None = None) -> int:
     _ensure_streams()
     setup_console()
     args = build_parser().parse_args(argv)
+
+    # 双击安装目录里的 uninstall.exe：等价于 ShiftKeeperServer.exe --uninstall。
+    # （uninstall.exe 是主程序的副本，靠文件名识别卸载模式）
+    raw_args = list(sys.argv[1:] if argv is None else argv)
+    launched_as = os.path.basename(
+        sys.executable if getattr(sys, "frozen", False) else sys.argv[0]
+    ).lower()
+    bare = not raw_args
+    args._bare = bare
+    if launched_as == "uninstall.exe":
+        args.uninstall = True
 
     if args.version:
         print(f"{APP_NAME} v{APP_VERSION}")

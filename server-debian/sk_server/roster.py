@@ -465,13 +465,17 @@ TEMPLATE_HEADERS = ["姓名", "职位"]
 
 def write_template(path: str, days: int | None = None, year: int | None = None,
                    with_examples: bool = True, preset_id: str = "two",
-                   month: int | None = None) -> str:
-    """生成带「职位」列的空模板（xlsx）。
+                   month: int | None = None,
+                   accounts: list[dict] | None = None) -> str:
+    """生成带「职位」「工号」列的模板（xlsx）。
 
     班次列与示例按倒班制度（preset_id）生成：
       两班倒：白班 / 夜班 / 检修 / 休息
       三班倒：白班 / 中班 / 夜班 / 检修 / 休息
       四班倒：白班 / 中班 / 前夜 / 后夜 / 检修 / 休息
+
+    accounts：已注册的工号账号（name / employee_no / position），
+    列在示例之后（A 列称呼、B 列职位、C 列工号，班次留空待填）。
     """
     from openpyxl import Workbook
     from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
@@ -497,10 +501,11 @@ def write_template(path: str, days: int | None = None, year: int | None = None,
     head_fill = PatternFill("solid", fgColor="EEF2FF")
     center = Alignment(horizontal="center", vertical="center")
 
-    # 第 1 行月份 / 第 2 行日期 / 第 3 行星期
+    # 列布局：A 称呼/姓名，B 职位，C 工号，D 起每天一个班次
+    col = 4
     ws["A1"] = "月份"
     ws["B1"] = ""
-    col = 3
+    ws["C1"] = ""
     i = 0
     while i < len(dates):
         m = dates[i].month
@@ -513,6 +518,7 @@ def write_template(path: str, days: int | None = None, year: int | None = None,
         i = j
     ws["A2"] = "日期"
     ws["B2"] = "职位"
+    ws["C2"] = "工号"
     for k, d in enumerate(dates):
         ws.cell(row=2, column=col + k, value=d.day)
         ws.cell(row=3, column=col + k, value=CN_WEEK[d.weekday()])
@@ -526,6 +532,7 @@ def write_template(path: str, days: int | None = None, year: int | None = None,
         "four": ["白班", "中班", "前夜", "后夜", "检修", "休息"],
     }
     sample = sample_map.get(preset_id) or sample_map["two"]
+    row = 4
     if with_examples:
         ws["A4"] = "示例·张三"
         ws["B4"] = "运行值班员"
@@ -536,8 +543,25 @@ def write_template(path: str, days: int | None = None, year: int | None = None,
         # 第二个人错开两位，一眼看出「轮着来」
         for k in range(len(dates)):
             ws.cell(row=5, column=col + k, value=sample[(k + 2) % len(sample)])
+        row = 6
 
-    note_row = 7
+    # 已注册的工号账号：一人一行，A 列称呼（没填称呼就填工号）、B 列职位、C 列工号，班次留空待填
+    account_rows = 0
+    for a in (accounts or []):
+        if not isinstance(a, dict):
+            continue
+        name = (a.get("name") or "").strip()
+        no = (a.get("employee_no") or "").strip()
+        label = name or no
+        if not label:
+            continue
+        ws.cell(row=row, column=1, value=label)
+        ws.cell(row=row, column=2, value=(a.get("position") or "").strip())
+        ws.cell(row=row, column=3, value=no)
+        row += 1
+        account_rows += 1
+
+    note_row = row + 1  # 空一行再写备注
     # 短写也随制度变化：两班倒不认／不提示「中班」「后夜」，四班倒才写全
     preset_label = {"two": "两班倒", "three": "三班倒", "four": "四班倒"}.get(preset_id, "两班倒")
     short_forms = {
@@ -548,24 +572,31 @@ def write_template(path: str, days: int | None = None, year: int | None = None,
     notes = [
         f"班次只填这些（按{preset_label}）：" + " / ".join(sample)
         + f"；短写 {short_forms} 也认。",
-        "每人一行；第 1 行月份、第 2 行日期、第 3 行星期不要改。第 4、5 行是示例，请替换成实际人员。",
-        "倒班方式与各班次时间在服务端「班次与排班」里设置，保存后一键下发到手机。",
+        ("每人一行；第 1 行月份、第 2 行日期、第 3 行星期不要改。第 4、5 行是示例，请删除或替换成实际人员。"
+         "C 列工号仅作参考，导入按 A 列识别人员（填称呼或工号都认）。"
+         if with_examples else
+         "每人一行；第 1 行月份、第 2 行日期、第 3 行星期不要改。"
+         "C 列工号仅作参考，导入按 A 列识别人员（填称呼或工号都认）。"),
     ]
+    if account_rows:
+        notes.append(f"已注册的工号账号已自动列在下面（{account_rows} 人，班次留空），按实际填写即可。")
+    notes.append("倒班方式与各班次时间在服务端「班次与排班」里设置，保存后一键下发到手机。")
     for k, text in enumerate(notes):
         ws.cell(row=note_row + k, column=1, value=("备注：" if k == 0 else "") + text)
 
     ws.column_dimensions["A"].width = 12
     ws.column_dimensions["B"].width = 14
+    ws.column_dimensions["C"].width = 14
     for c in range(1, ws.max_column + 1):
         ws.column_dimensions[get_column_letter(c)].width = max(4.5, ws.column_dimensions[get_column_letter(c)].width or 4.5)
-    for row in ws.iter_rows(min_row=1, max_row=3):
-        for cell in row:
+    for row_cells in ws.iter_rows(min_row=1, max_row=3):
+        for cell in row_cells:
             cell.alignment = center
             cell.font = Font(bold=True)
             cell.fill = head_fill
             cell.border = border
-    # 填写区加边框：示例行与预留的空白人员行都画格子，方便一眼看清该往哪填
-    last_fill = max(6, note_row - 1)
+    # 填写区加边框：示例行、工号账号行与预留的空白人员行都画格子，方便一眼看清该往哪填
+    last_fill = max(4, note_row - 1)
     for r in range(4, last_fill + 1):
         for c in range(1, col + len(dates)):
             cell = ws.cell(row=r, column=c)
@@ -574,7 +605,7 @@ def write_template(path: str, days: int | None = None, year: int | None = None,
 
     for k in range(len(dates)):
         ws.column_dimensions[get_column_letter(col + k)].width = 4.2
-    ws.freeze_panes = ws.cell(row=4, column=3)
+    ws.freeze_panes = ws.cell(row=4, column=col)
 
     os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
     wb.save(path)
@@ -599,7 +630,8 @@ def builtin_template_path() -> str:
 
 def template_bytes(days: int | None = None, year: int | None = None,
                    refresh: bool = False, preset_id: str = "two",
-                   month: int | None = None) -> bytes:
+                   month: int | None = None,
+                   accounts: list[dict] | None = None) -> bytes:
     """按当前倒班制度现场生成模板。
 
     不直接返回内置那份文件：制度换了（两班/三班/四班）模板的示例班次与备注
@@ -608,10 +640,12 @@ def template_bytes(days: int | None = None, year: int | None = None,
     target = builtin_template_path()
     try:
         os.makedirs(os.path.dirname(target), exist_ok=True)
-        write_template(target, days=days, year=year, preset_id=preset_id, month=month)
+        write_template(target, days=days, year=year, preset_id=preset_id, month=month,
+                           accounts=accounts)
     except Exception:                       # 只读目录 → 退到临时文件
         target = os.path.join(tempfile.gettempdir(), TEMPLATE_NAME)
-        write_template(target, days=days, year=year, preset_id=preset_id, month=month)
+        write_template(target, days=days, year=year, preset_id=preset_id, month=month,
+                           accounts=accounts)
     with open(target, "rb") as f:
         return f.read()
 
@@ -630,7 +664,8 @@ def verify_template(data: bytes, year: int | None = None) -> dict:
             issues.append(f"{p['name']} 没读到职位")
         if not any(c != "rest" for c in p["codes"]):
             issues.append(f"{p['name']} 班次没读到（全是休息）")
-    issues.extend(w for w in parsed["warnings"] if "示例" not in w)
+    issues.extend(w for w in parsed["warnings"]
+                  if "示例" not in w and "没有任何班次" not in w)
     return {
         "ok": not issues,
         "dates": len(parsed["dates"]),
